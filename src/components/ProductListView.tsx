@@ -26,6 +26,8 @@ import { naturalCompare } from '../utils/sortHelper';
 import { isConnectorCategory } from '../services/connectorTerminalService';
 import { KanbanItem, KanbanStatus, KANBAN_STATUS_CONFIG } from '../types/kanban';
 import { getProductKanbanStatus } from '../services/kanbanService';
+import { ProductOrder } from '../types/order';
+import { OrderStockIndicator } from './OrderStockIndicator';
 import { PinnedProductsTray } from './PinnedProductsTray';
 
 export interface ActiveFilter {
@@ -48,11 +50,14 @@ interface ProductListViewProps {
   products: Product[];
   warehouseTransactions?: WarehouseTransaction[];
   kanbanItems?: KanbanItem[];
+  orders?: ProductOrder[];
   onSelectProduct: (product: Product) => void;
   onOpenCsvImport: () => void;
   onOpenNewProduct: () => void;
   onOpenKanbanModal?: (productId: string) => void;
   onNavigateToKanban?: () => void;
+  onOpenOrderModal?: (productId: string) => void;
+  onNavigateToOrders?: () => void;
   initialFilter?: ActiveFilter | null;
   onClearFilter?: () => void;
   onNavigateToWarehousePosition?: (positionId: string) => void;
@@ -67,11 +72,14 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
   products,
   warehouseTransactions = [],
   kanbanItems = [],
+  orders = [],
   onSelectProduct,
   onOpenCsvImport,
   onOpenNewProduct,
   onOpenKanbanModal,
   onNavigateToKanban,
+  onOpenOrderModal,
+  onNavigateToOrders,
   initialFilter,
   onClearFilter,
   onNavigateToWarehousePosition,
@@ -1105,6 +1113,11 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
                               >
                                 {effectiveStock} db
                               </span>
+                              <OrderStockIndicator
+                                productId={p.productId}
+                                orders={orders}
+                                onClick={onOpenOrderModal}
+                              />
                             </div>
                           );
                         })()}
@@ -1443,15 +1456,22 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
 
                         {/* Készlet (0 pirossal, >0 zölddel) */}
                         <td className="py-3 px-2 sm:px-3 text-center whitespace-nowrap">
-                          <span
-                            className={`font-mono font-black text-xs px-2.5 py-1 rounded-full border shadow-2xs inline-flex items-center justify-center min-w-[50px] ${
-                              effectiveStock > 0
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                : 'bg-red-50 text-red-800 border-red-300'
-                            }`}
-                          >
-                            {effectiveStock} db
-                          </span>
+                          <div className="inline-flex items-center justify-center">
+                            <span
+                              className={`font-mono font-black text-xs px-2.5 py-1 rounded-full border shadow-2xs inline-flex items-center justify-center min-w-[50px] ${
+                                effectiveStock > 0
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                  : 'bg-red-50 text-red-800 border-red-300'
+                              }`}
+                            >
+                              {effectiveStock} db
+                            </span>
+                            <OrderStockIndicator
+                              productId={p.productId}
+                              orders={orders}
+                              onClick={onOpenOrderModal}
+                            />
+                          </div>
                         </td>
 
                         {/* Kanban státusz & Hozzáadás gomb */}

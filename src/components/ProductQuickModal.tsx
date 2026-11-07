@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
-import { X, ExternalLink, Pin, Layers } from 'lucide-react';
+import { X, ExternalLink, Pin, Layers, ShoppingCart } from 'lucide-react';
 import { Product, ProductComponentRelation, ProductMeterBoxRelation, ProductConnectorTerminalRelation, ProductMatingPairRelation, ProductSimilarRelation, ProductTerminalFejRelation, ProductTerminalFejDisconnection, ProductNote, WarehouseTransaction } from '../types/product';
 import { MaintenanceRecord } from '../types/maintenance';
 import { KanbanItem } from '../types/kanban';
+import { ProductOrder } from '../types/order';
 import { ProductDetail } from './ProductDetail';
 
 interface ProductQuickModalProps {
@@ -10,6 +11,9 @@ interface ProductQuickModalProps {
   onClose: () => void;
   onOpenFullDetail: (product: Product) => void;
   allProducts: Product[];
+  orders?: ProductOrder[];
+  onOpenOrderModal?: (productId?: string) => void;
+  onNavigateToOrders?: () => void;
   componentRelations?: ProductComponentRelation[];
   meterBoxRelations?: ProductMeterBoxRelation[];
   connectorTerminalRelations?: ProductConnectorTerminalRelation[];
@@ -55,6 +59,9 @@ export const ProductQuickModal: React.FC<ProductQuickModalProps> = ({
   onClose,
   onOpenFullDetail,
   allProducts,
+  orders = [],
+  onOpenOrderModal,
+  onNavigateToOrders,
   componentRelations,
   meterBoxRelations,
   connectorTerminalRelations,
@@ -189,6 +196,9 @@ export const ProductQuickModal: React.FC<ProductQuickModalProps> = ({
             productNotes={productNotes}
             maintenances={maintenances}
             kanbanItems={kanbanItems}
+            orders={orders}
+            onOpenOrderModal={onOpenOrderModal}
+            onNavigateToOrders={onNavigateToOrders}
             warehouseTransactions={warehouseTransactions}
             onBack={onClose}
             onGoToList={onClose}

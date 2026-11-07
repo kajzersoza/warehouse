@@ -129,5 +129,6 @@ export type ViewMode =
   | 'warehouse-stats'
   | 'users-permissions'
   | 'kanban'
-  | 'meterbox-finder';
+  | 'meterbox-finder'
+  | 'orders';
 

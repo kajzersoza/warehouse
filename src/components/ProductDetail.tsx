@@ -37,7 +37,8 @@ import {
   Minus,
   Info,
   Pin,
-  Sparkles
+  Sparkles,
+  ShoppingCart
 } from 'lucide-react';
 import { Product, ProductComponentRelation, ProductMeterBoxRelation, ProductConnectorTerminalRelation, ProductMatingPairRelation, ProductSimilarRelation, ProductTerminalFejRelation, ProductTerminalFejDisconnection, ProductNote, WarehouseTransaction } from '../types/product';
 import { ImageGalleryWithZoom } from './ImageGalleryWithZoom';
@@ -80,6 +81,9 @@ import { ProductMaintenanceSection } from './ProductMaintenanceSection';
 import { getMaintenancesForProduct } from '../services/maintenanceService';
 import { KanbanItem, KANBAN_STATUS_CONFIG } from '../types/kanban';
 import { getProductKanbanStatus } from '../services/kanbanService';
+import { ProductOrder, ORDER_STATUS_CONFIG } from '../types/order';
+import { getProductOrderStatus } from '../services/orderService';
+import { OrderStockIndicator } from './OrderStockIndicator';
 import { deleteWarehouseTransaction } from '../services/warehouseService';
 
 interface ProductDetailProps {
@@ -93,6 +97,7 @@ interface ProductDetailProps {
   productNotes?: ProductNote[];
   maintenances?: MaintenanceRecord[];
   kanbanItems?: KanbanItem[];
+  orders?: ProductOrder[];
   onBack: () => void;
   onGoToList?: () => void;
   previousProduct?: Product | null;
@@ -101,6 +106,8 @@ interface ProductDetailProps {
   onSelectProduct?: (product: Product) => void;
   onOpenKanbanModal?: (productId: string) => void;
   onNavigateToKanban?: () => void;
+  onOpenOrderModal?: (productId: string) => void;
+  onNavigateToOrders?: () => void;
   onFilterBy?: (type: 'category' | 'manufacturer' | 'feeding', value: string) => void;
   onNavigateToDataImport?: (tab: 'products' | 'components' | 'meterboxes' | 'connector-terminals' | 'mating-pairs' | 'notes' | 'warehouse-positions' | 'warehouse-transactions' | 'maintenances') => void;
   onAddComponentRelation?: (parentProductId: string, componentProductId: string, quantity?: number) => Promise<void>;
@@ -145,6 +152,7 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
   productNotes = [],
   maintenances = [],
   kanbanItems = [],
+  orders = [],
   onBack,
   onGoToList,
   previousProduct,
@@ -153,6 +161,8 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
   onSelectProduct,
   onOpenKanbanModal,
   onNavigateToKanban,
+  onOpenOrderModal,
+  onNavigateToOrders,
   onFilterBy,
   onNavigateToDataImport,
   onNavigateToWarehousePosition,
@@ -1870,6 +1880,58 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
             );
           })()}
 
+          {/* Megrendelés státusz & gomb */}
+          {(() => {
+            const orderInfo = getProductOrderStatus(formData.productId, orders);
+            const cfg = orderInfo.status ? ORDER_STATUS_CONFIG[orderInfo.status] : null;
+
+            let dateLabel = '';
+            if (orderInfo.order) {
+              if (orderInfo.status === 'ordered' && orderInfo.order.orderedAt) {
+                dateLabel = orderInfo.order.orderedAt;
+              } else if (orderInfo.status === 'arrived' && orderInfo.order.arrivedAt) {
+                dateLabel = orderInfo.order.arrivedAt;
+              } else {
+                dateLabel = orderInfo.order.recordedAt;
+              }
+            }
+
+            return (
+              <div className="flex items-center">
+                {orderInfo.hasOrder && cfg ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenOrderModal) onOpenOrderModal(formData.productId);
+                    }}
+                    className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black border shadow-2xs cursor-pointer transition-transform hover:scale-102 ${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder}`}
+                    title={`Megrendelés: ${cfg.label} (${dateLabel})${orderInfo.order?.note ? `\nMegjegyzés: ${orderInfo.order.note}` : ''}\nKattints a szerkesztéshez!`}
+                  >
+                    <span className={`w-2.5 h-2.5 rounded-full ${cfg.dotColor} shrink-0`} />
+                    <span>Megrendelés: {cfg.label}</span>
+                    {dateLabel && (
+                      <span className="hidden xl:inline text-xs font-mono font-bold opacity-80">
+                        ({dateLabel})
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenOrderModal) onOpenOrderModal(formData.productId);
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-900 hover:text-white text-blue-900 border border-blue-300 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-2xs group"
+                    title={`Hozzáadás a Megrendelésekhez (${formData.productId})`}
+                  >
+                    <ShoppingCart className="w-4 h-4 text-blue-700 group-hover:text-white" />
+                    <span>+ Megrendelés</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Kitűzés a gyorssávra (jobb felső tálca) */}
           {onTogglePin && (
             <button
@@ -1988,6 +2050,43 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             <div className="text-xs text-stone-500 mt-0.5 leading-snug">
                               Karbantartási napló és kicserélt alkatrész (Change Item) rögzítése
                             </div>
+                          </div>
+                        </button>
+
+                        {/* 1c. Opció: Megrendelés - MINDEN terméknél elérhető, SÖTÉTKÉK TÉMA (bg-blue-900) */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsRelationMenuOpen(false);
+                            if (onOpenOrderModal) onOpenOrderModal(product.productId);
+                          }}
+                          className="w-full text-left p-2.5 sm:p-3 rounded-xl hover:bg-blue-50 transition-colors cursor-pointer flex items-start gap-3 group border-t border-gray-100"
+                        >
+                          <div className="w-9 h-9 rounded-lg bg-blue-900 text-white flex items-center justify-center shrink-0 group-hover:bg-blue-800 transition-colors shadow-2xs">
+                            <ShoppingCart className="w-5 h-5 text-blue-200" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            {(() => {
+                              const orderInfo = getProductOrderStatus(product.productId, orders);
+                              const cfg = orderInfo.status ? ORDER_STATUS_CONFIG[orderInfo.status] : null;
+                              return (
+                                <>
+                                  <div className="font-extrabold text-sm text-blue-950 group-hover:text-blue-900 leading-tight flex items-center gap-1.5">
+                                    <span>{orderInfo.hasOrder ? 'Megrendelés kezelése' : '+ Megrendelés'}</span>
+                                    {orderInfo.hasOrder && cfg && (
+                                      <span className={`text-[10px] font-mono font-black px-1.5 py-0.2 rounded-full border ${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder}`}>
+                                        {cfg.label}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-blue-900/80 mt-0.5 leading-snug">
+                                    {orderInfo.hasOrder && orderInfo.order
+                                      ? `Státusz: ${cfg?.label} (${orderInfo.status === 'ordered' && orderInfo.order.orderedAt ? orderInfo.order.orderedAt : orderInfo.status === 'arrived' && orderInfo.order.arrivedAt ? orderInfo.order.arrivedAt : orderInfo.order.recordedAt})`
+                                      : 'Termék megrendelési tétel felvétele dátumkövetéssel'}
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </button>
 
@@ -2685,15 +2784,23 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                                 <span className="font-bold text-base text-slate-400 font-mono">—</span>
                               )
                             ) : item.field === 'stockQuantity' ? (
-                              <span
-                                className={`font-mono font-black text-lg sm:text-xl px-3.5 py-1 rounded-xl border shadow-2xs ${
-                                  productTotalStock > 0
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'bg-red-50 text-red-800 border-red-300'
-                                }`}
-                              >
-                                {productTotalStock} db
-                              </span>
+                              <div className="inline-flex items-center gap-2">
+                                <span
+                                  className={`font-mono font-black text-lg sm:text-xl px-3.5 py-1 rounded-xl border shadow-2xs ${
+                                    productTotalStock > 0
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      : 'bg-red-50 text-red-800 border-red-300'
+                                  }`}
+                                >
+                                  {productTotalStock} db
+                                </span>
+                                <OrderStockIndicator
+                                  productId={formData.productId}
+                                  orders={orders}
+                                  showLabel
+                                  onClick={onOpenOrderModal}
+                                />
+                              </div>
                             ) : item.isPositions ? (
                               <span className="font-mono font-extrabold text-lg sm:text-xl text-emerald-950 bg-emerald-100 px-3.5 py-1 rounded-lg border border-emerald-300 inline-flex items-center gap-2 shadow-2xs">
                                 <span>{item.value} pozíció</span>
@@ -3358,15 +3465,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(cp, cId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1.5 justify-center">
+                                  <span
+                                    className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={cId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -3433,15 +3543,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(cp, cId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  <span
+                                    className={`font-mono text-xs px-2 py-0.5 rounded-full border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={cId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -3900,15 +4013,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(mp, mId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1.5 justify-center">
+                                  <span
+                                    className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={mId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -3974,15 +4090,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                           {(() => {
                             const stock = getProductStock(mp, mId);
                             return (
-                              <span
-                                className={`font-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                                  stock > 0
-                                    ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'font-black bg-red-50 text-red-700 border-red-300'
-                                }`}
-                                title={`Raktárkészlet: ${stock} db`}
-                              >
-                                {stock} db
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`font-mono text-xs px-2 py-0.5 rounded-full border ${
+                                    stock > 0
+                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      : 'font-black bg-red-50 text-red-700 border-red-300'
+                                  }`}
+                                  title={`Raktárkészlet: ${stock} db`}
+                                >
+                                  {stock} db
+                                </span>
+                                <OrderStockIndicator productId={mId} orders={orders} onClick={onOpenOrderModal} />
                               </span>
                             );
                           })()}
@@ -4398,15 +4517,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(ctp, ctId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1.5 justify-center">
+                                  <span
+                                    className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={ctId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -4472,15 +4594,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                           {(() => {
                             const stock = getProductStock(ctp, ctId);
                             return (
-                              <span
-                                className={`font-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                                  stock > 0
-                                    ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'font-black bg-red-50 text-red-700 border-red-300'
-                                }`}
-                                title={`Raktárkészlet: ${stock} db`}
-                              >
-                                {stock} db
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`font-mono text-xs px-2 py-0.5 rounded-full border ${
+                                    stock > 0
+                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      : 'font-black bg-red-50 text-red-700 border-red-300'
+                                  }`}
+                                  title={`Raktárkészlet: ${stock} db`}
+                                >
+                                  {stock} db
+                                </span>
+                                <OrderStockIndicator productId={ctId} orders={orders} onClick={onOpenOrderModal} />
                               </span>
                             );
                           })()}
@@ -4920,15 +5045,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(mp, mId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1.5 justify-center">
+                                  <span
+                                    className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={mId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -4994,15 +5122,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                           {(() => {
                             const stock = getProductStock(mp, mId);
                             return (
-                              <span
-                                className={`font-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                                  stock > 0
-                                    ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'font-black bg-red-50 text-red-700 border-red-300'
-                                }`}
-                                title={`Raktárkészlet: ${stock} db`}
-                              >
-                                {stock} db
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`font-mono text-xs px-2 py-0.5 rounded-full border ${
+                                    stock > 0
+                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      : 'font-black bg-red-50 text-red-700 border-red-300'
+                                  }`}
+                                  title={`Raktárkészlet: ${stock} db`}
+                                >
+                                  {stock} db
+                                </span>
+                                <OrderStockIndicator productId={mId} orders={orders} onClick={onOpenOrderModal} />
                               </span>
                             );
                           })()}
@@ -5409,15 +5540,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                             {(() => {
                               const stock = getProductStock(prod, item.relatedProductId);
                               return (
-                                <span
-                                  className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
-                                    stock > 0
-                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                      : 'font-black bg-red-50 text-red-700 border-red-300'
-                                  }`}
-                                  title={`Raktárkészlet: ${stock} db`}
-                                >
-                                  {stock} db
+                                <span className="inline-flex items-center gap-1.5 justify-center">
+                                  <span
+                                    className={`font-mono text-xs px-2.5 py-1 rounded-full inline-block border ${
+                                      stock > 0
+                                        ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                        : 'font-black bg-red-50 text-red-700 border-red-300'
+                                    }`}
+                                    title={`Raktárkészlet: ${stock} db`}
+                                  >
+                                    {stock} db
+                                  </span>
+                                  <OrderStockIndicator productId={item.relatedProductId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               );
                             })()}
@@ -5504,15 +5638,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                           {(() => {
                             const stock = getProductStock(prod, item.relatedProductId);
                             return (
-                              <span
-                                className={`font-mono text-xs px-2 py-0.5 rounded-full border shrink-0 ${
-                                  stock > 0
-                                    ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
-                                    : 'font-black bg-red-50 text-red-700 border-red-300'
-                                }`}
-                                title={`Raktárkészlet: ${stock} db`}
-                              >
-                                {stock} db
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`font-mono text-xs px-2 py-0.5 rounded-full border ${
+                                    stock > 0
+                                      ? 'font-bold bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      : 'font-black bg-red-50 text-red-700 border-red-300'
+                                  }`}
+                                  title={`Raktárkészlet: ${stock} db`}
+                                >
+                                  {stock} db
+                                </span>
+                                <OrderStockIndicator productId={item.relatedProductId} orders={orders} onClick={onOpenOrderModal} />
                               </span>
                             );
                           })()}
@@ -6119,8 +6256,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || 'Alkatrész'}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>
@@ -6388,8 +6526,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || 'Mérődoboz'}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>
@@ -6657,8 +6796,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || 'Konnektor/Saru'}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>
@@ -6934,8 +7074,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || 'Ellenpár'}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>
@@ -7213,8 +7354,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || (isFejCategory(product.category) ? 'Saru' : 'Saruzófej')}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>
@@ -7418,7 +7560,10 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                     </div>
                     <div className="text-[11px] text-gray-600 flex items-center gap-3">
                       <span>Kategória: <strong>{exactMatchedSimilar.category || 'Nincs'}</strong></span>
-                      <span>Készlet: <strong className={exactMatchedSimilar.stockQuantity && exactMatchedSimilar.stockQuantity > 0 ? 'text-emerald-700' : 'text-gray-500'}>{exactMatchedSimilar.stockQuantity ?? 0} db</strong></span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>Készlet: <strong className={exactMatchedSimilar.stockQuantity && exactMatchedSimilar.stockQuantity > 0 ? 'text-emerald-700' : 'text-gray-500'}>{exactMatchedSimilar.stockQuantity ?? 0} db</strong></span>
+                        <OrderStockIndicator productId={exactMatchedSimilar.productId} orders={orders} onClick={onOpenOrderModal} />
+                      </span>
                     </div>
                   </div>
                 )}
@@ -7500,8 +7645,9 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                               <div className="text-[11px] text-gray-500 flex items-center gap-2">
                                 <span>{p.category || 'Termék'}</span>
                                 <span>•</span>
-                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold' : 'text-gray-400'}>
-                                  Készlet: {p.stockQuantity ?? 0} db
+                                <span className={p.stockQuantity && p.stockQuantity > 0 ? 'text-emerald-700 font-bold inline-flex items-center gap-1' : 'text-gray-400 inline-flex items-center gap-1'}>
+                                  <span>Készlet: {p.stockQuantity ?? 0} db</span>
+                                  <OrderStockIndicator productId={p.productId} orders={orders} onClick={onOpenOrderModal} />
                                 </span>
                               </div>
                             </div>

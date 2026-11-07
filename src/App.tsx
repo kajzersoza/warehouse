@@ -11,16 +11,13 @@ import {
   UploadCloud,
   PlusCircle,
   Database,
-  CloudCheck,
-  CloudOff,
-  User as UserIcon,
-  LogIn,
   RotateCcw,
   Shield,
   CheckCircle,
   X,
   AlertTriangle,
-  Trash2
+  Trash2,
+  ShoppingCart
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth, loginWithGoogle, logoutUser, testConnection } from './firebase';
@@ -133,6 +130,16 @@ import {
 } from './services/kanbanService';
 import { KanbanBoardView } from './components/KanbanBoardView';
 import { KanbanItemModal } from './components/KanbanItemModal';
+import { ProductOrder, OrderStatus } from './types/order';
+import {
+  getLocalStoredOrders,
+  subscribeToOrders,
+  saveOrder,
+  deleteOrder,
+  moveOrderStatus
+} from './services/orderService';
+import { OrderBoardView } from './components/OrderBoardView';
+import { OrderModal } from './components/OrderModal';
 import { MeterBoxFinderView } from './components/MeterBoxFinderView';
 import {
   getPinnedProductIds,
@@ -222,6 +229,14 @@ export default function App() {
   const [isKanbanModalOpen, setIsKanbanModalOpen] = useState(false);
   const [kanbanModalProductId, setKanbanModalProductId] = useState<string | undefined>(undefined);
   const [editingKanbanItem, setEditingKanbanItem] = useState<KanbanItem | null>(null);
+
+  // Megrendelés állapotok (Rögzítve - piros, Megrendelve - kék, Megérkezett - zöld)
+  const [orders, setOrders] = useState<ProductOrder[]>(
+    getLocalStoredOrders()
+  );
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [orderModalProductId, setOrderModalProductId] = useState<string | undefined>(undefined);
+  const [editingOrder, setEditingOrder] = useState<ProductOrder | null>(null);
 
   // Pinned products quick-access tray state (jobb felső gyorssáv & felugró ablak)
   const [pinnedProductIds, setPinnedProductIds] = useState<string[]>(() => getPinnedProductIds());
@@ -445,6 +460,16 @@ export default function App() {
       }
     );
 
+    // 16. Megrendelések real-time listener (Rögzítve - Piros, Megrendelve - Kék, Megérkezett - Zöld)
+    const unsubOrders = subscribeToOrders(
+      (updatedOrders) => {
+        setOrders(updatedOrders);
+      },
+      (error) => {
+        console.warn('Realtime orders sync warning:', error);
+      }
+    );
+
     return () => {
       unsubAuth();
       unsubProducts();
@@ -460,6 +485,7 @@ export default function App() {
       unsubWarehouseTransactions();
       unsubMaintenances();
       unsubKanban();
+      unsubOrders();
     };
   }, []);
 
@@ -786,6 +812,61 @@ export default function App() {
     setIsKanbanModalOpen(true);
   };
 
+  const handleSaveOrder = async (order: ProductOrder) => {
+    setOrders((prev) => {
+      const idx = prev.findIndex((o) => o.id === order.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = order;
+        return next;
+      }
+      return [order, ...prev];
+    });
+    try {
+      await saveOrder(order);
+    } catch (err) {
+      console.error('Failed to save order:', err);
+    } finally {
+      setOrders(getLocalStoredOrders());
+    }
+  };
+
+  const handleDeleteOrder = async (id: string) => {
+    const rawId = (id || '').trim();
+    setOrders((prev) => prev.filter((o) => o.id !== id && o.id !== rawId));
+    try {
+      await deleteOrder(id);
+    } catch (err) {
+      console.error('Failed to delete order:', err);
+    } finally {
+      setOrders(getLocalStoredOrders());
+    }
+  };
+
+  const handleMoveOrderStatus = async (id: string, newStatus: OrderStatus) => {
+    await moveOrderStatus(id, newStatus);
+    setOrders(getLocalStoredOrders());
+  };
+
+  const handleOpenOrderModalForProduct = (productId?: string) => {
+    if (productId) {
+      const existing = orders.find(
+        (o) => o.productId.trim().toLowerCase() === productId.trim().toLowerCase()
+      );
+      if (existing) {
+        setEditingOrder(existing);
+        setOrderModalProductId(undefined);
+      } else {
+        setEditingOrder(null);
+        setOrderModalProductId(productId);
+      }
+    } else {
+      setEditingOrder(null);
+      setOrderModalProductId(undefined);
+    }
+    setIsOrderModalOpen(true);
+  };
+
   const handleManualSync = async () => {
     setIsSyncing(true);
     try {
@@ -950,75 +1031,25 @@ export default function App() {
               )}
             </button>
 
-            {/* Quick New Product button in header (visible to editors & admins) */}
-            {isEditor && (
-              <button
-                type="button"
-                onClick={() => navigateTo('new-product')}
-                className="hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2F223A] text-white font-bold text-sm transition-colors cursor-pointer shadow-xs"
-              >
-                <PlusCircle className="w-4 h-4 text-[#79B6B8]" />
-                <span>Új Termék</span>
-              </button>
-            )}
-
-            {/* Firebase Status: Csak egy kis felhő ikon */}
-            <div
-              className={`flex items-center justify-center p-2 rounded-xl border transition-colors shadow-2xs ${
-                isFirebaseOnline
-                  ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                  : 'bg-amber-50 text-amber-600 border-amber-200'
+            {/* Főoldali Megrendelés Gomb (Mindig elérhető) - mobilon csak az ikon látható */}
+            <button
+              type="button"
+              onClick={() => navigateTo('orders')}
+              className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all cursor-pointer shadow-xs ${
+                currentView === 'orders'
+                  ? 'bg-blue-950 text-white ring-2 ring-blue-400'
+                  : 'bg-white hover:bg-blue-50 text-blue-950 border-2 border-blue-300 hover:border-blue-500'
               }`}
-              title={
-                isFirebaseOnline
-                  ? 'Firebase Felhő kapcsolat: Online'
-                  : 'Firebase adatbázis kapcsolat: Offline (Helyi üzemmód)'
-              }
+              title="Megrendelések tábla megnyitása (Rögzítve, Megrendelve, Megérkezett)"
             >
-              {isFirebaseOnline ? (
-                <div className="relative flex items-center justify-center">
-                  <CloudCheck className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-                  <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                </div>
-              ) : (
-                <CloudOff className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
+              <ShoppingCart className="w-4 h-4 text-blue-600 shrink-0" />
+              <span className="hidden sm:inline">Megrendelés</span>
+              {orders.length > 0 && (
+                <span className="font-mono text-[10px] sm:text-xs font-black px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-900 border border-blue-200">
+                  {orders.length}
+                </span>
               )}
-            </div>
-
-            {/* User Profile & Role / Login Button */}
-            {currentUserProfile || currentUser ? (
-              <div
-                onClick={() => navigateTo('users-permissions')}
-                className="flex items-center gap-2 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-[#DBD8D5] hover:border-[#3A5D6B] bg-[#F8F9FA] hover:bg-white cursor-pointer shadow-2xs transition-colors"
-                title="Saját Adatlap & Jogosultságok megnyitása"
-              >
-                <div className="w-8 h-8 rounded-lg bg-[#3A5D6B] text-white font-bold text-sm flex items-center justify-center shrink-0">
-                  {((currentUserProfile?.displayName || currentUserProfile?.email || currentUser?.email || 'U')[0]).toUpperCase()}
-                </div>
-                <div className="hidden sm:flex flex-col text-left">
-                  <span className="text-xs font-bold text-[#211E1B] truncate max-w-[120px]">
-                    {currentUserProfile?.displayName || currentUser?.displayName || 'Munkatárs'}
-                  </span>
-                  <span className="text-[10px] font-extrabold uppercase text-[#3A5D6B]">
-                    {currentUserProfile?.role === 'admin'
-                      ? 'Admin'
-                      : currentUserProfile?.role === 'editor'
-                      ? 'Szerkesztő'
-                      : 'Megtekintő'}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsAuthModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-[#DBD8D5]/60 hover:bg-[#DBD8D5] text-[#211E1B] font-bold text-xs sm:text-sm transition-colors cursor-pointer"
-                title="Bejelentkezés vagy Adatlap beállítása"
-              >
-                <LogIn className="w-4 h-4 text-[#3A5D6B]" />
-                <span>Belépés</span>
-              </button>
-            )}
+            </button>
           </div>
         </div>
       </header>
@@ -1030,6 +1061,8 @@ export default function App() {
             products={products}
             warehouseTransactions={warehouseTransactions}
             kanbanItems={kanbanItems}
+            orders={orders}
+            onOpenOrderModal={handleOpenOrderModalForProduct}
             onSelectProduct={(p) => navigateTo('detail', p)}
             onOpenCsvImport={() => handleOpenDataImport('products')}
             onOpenNewProduct={() => navigateTo('new-product')}
@@ -1059,6 +1092,9 @@ export default function App() {
             terminalFejDisconnections={terminalFejDisconnections}
             warehouseTransactions={warehouseTransactions}
             kanbanItems={kanbanItems}
+            orders={orders}
+            onOpenOrderModal={handleOpenOrderModalForProduct}
+            onNavigateToOrders={() => navigateTo('orders')}
             onOpenKanbanModal={handleOpenKanbanModalForProduct}
             onNavigateToKanban={() => navigateTo('kanban')}
             onNavigateToWarehousePosition={handleNavigateToWarehousePosition}
@@ -1164,6 +1200,18 @@ export default function App() {
           />
         )}
 
+        {currentView === 'orders' && (
+          <OrderBoardView
+            orders={orders}
+            products={products}
+            onSaveOrder={handleSaveOrder}
+            onDeleteOrder={handleDeleteOrder}
+            onMoveOrderStatus={handleMoveOrderStatus}
+            onSelectProduct={(p) => navigateTo('detail', p)}
+            onGoBack={handleGoBack}
+          />
+        )}
+
         {currentView === 'meterbox-finder' && (
           <MeterBoxFinderView
             products={products}
@@ -1214,7 +1262,9 @@ export default function App() {
         }}
         totalMaintenancesCount={maintenances.length}
         totalKanbanItemsCount={kanbanItems.length}
+        totalOrdersCount={orders.length}
         onSyncFirebase={handleManualSync}
+        isFirebaseOnline={isFirebaseOnline}
         isSyncing={isSyncing}
         currentUser={currentUser}
         currentUserProfile={currentUserProfile}
@@ -1438,6 +1488,23 @@ export default function App() {
         />
       )}
 
+      {/* Global Megrendelés Modal */}
+      {isOrderModalOpen && (
+        <OrderModal
+          isOpen={isOrderModalOpen}
+          onClose={() => {
+            setIsOrderModalOpen(false);
+            setEditingOrder(null);
+            setOrderModalProductId(undefined);
+          }}
+          initialProductId={orderModalProductId}
+          initialOrder={editingOrder}
+          products={products}
+          onSave={handleSaveOrder}
+          onDelete={handleDeleteOrder}
+        />
+      )}
+
       {/* Pinned Product Quick Detail Popup Modal (felugró ablak a kitűzött termékhez) */}
       {modalQuickProduct && (
         <ProductQuickModal
@@ -1448,6 +1515,9 @@ export default function App() {
             navigateTo('detail', p);
           }}
           allProducts={products}
+          orders={orders}
+          onOpenOrderModal={handleOpenOrderModalForProduct}
+          onNavigateToOrders={() => navigateTo('orders')}
           componentRelations={componentRelations}
           meterBoxRelations={meterBoxRelations}
           connectorTerminalRelations={connectorTerminalRelations}

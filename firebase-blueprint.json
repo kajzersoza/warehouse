@@ -435,6 +435,73 @@
         }
       },
       "required": ["productIds", "status"]
+    },
+    "ProductOrder": {
+      "title": "ProductOrder",
+      "description": "Termék megrendelési tétel dátumkövetéssel: Rögzítve (piros), Megrendelve (kék), Megérkezett (zöld)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Egyedi megrendelés azonosító",
+          "maxLength": 200
+        },
+        "productId": {
+          "type": "string",
+          "description": "Termék azonosítója (cikkszám)",
+          "maxLength": 100
+        },
+        "productName": {
+          "type": "string",
+          "description": "Termék megnevezése",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Megrendelés állapota: recorded (Rögzítve - piros), ordered (Megrendelve - kék), arrived (Megérkezett - zöld)",
+          "enum": ["recorded", "ordered", "arrived"]
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Rendelendő darabszám"
+        },
+        "note": {
+          "type": "string",
+          "description": "Opcionális megjegyzés",
+          "maxLength": 2000
+        },
+        "recordedAt": {
+          "type": "string",
+          "description": "Rögzítés időpontja (automatikusan most)",
+          "maxLength": 100
+        },
+        "orderedAt": {
+          "type": "string",
+          "description": "Megrendelés időpontja (automatikusan rögzül az átkerüléskor)",
+          "maxLength": 100
+        },
+        "arrivedAt": {
+          "type": "string",
+          "description": "Megérkezés időpontja (automatikusan rögzül az átkerüléskor)",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Létrehozás ideje (ISO string)",
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Utolsó módosítás időpontja (ISO string)",
+          "maxLength": 100
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Létrehozó felhasználó neve vagy e-mail címe",
+          "maxLength": 200
+        }
+      },
+      "required": ["productId", "status", "recordedAt"]
     }
   },
   "firestore": {
@@ -477,6 +544,10 @@
     "/kanban_items/{docId}": {
       "schema": "KanbanItem",
       "description": "Kanban tábla feladatok gyűjteménye"
+    },
+    "/product_orders/{docId}": {
+      "schema": "ProductOrder",
+      "description": "Termék megrendelések gyűjteménye"
     }
   }
 }
