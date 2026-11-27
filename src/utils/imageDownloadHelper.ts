@@ -1,13 +1,14 @@
 import { normalizeImageUrl } from './imageHelper';
 
 /**
- * Utility to download opened/previewed images cleanly without navigating the app frame away.
- * - Uses `cache: 'no-store'` on CORS fetch so cached non-CORS <img> responses (e.g. Google Drive CDN)
- *   do not cause false CORS failures on static hosting like Netlify.
- * - Falls back to same-origin `/api/download-image` (Express or Netlify Function).
- * - If deployed statically without backend functions and CORS is strictly blocked by the origin,
- *   uses safe attachment links with `target="_blank"` for Drive/Dropbox rather than ever navigating
- *   the current application window away.
+ * Utility to download opened/previewed images cleanly without ever navigating the app window away.
+ * Cascade:
+ *  1. `data:` URLs -> immediate local download.
+ *  2. Direct CORS `fetch(url, { mode: 'cors', cache: 'no-store' })` -> Blob download.
+ *  3. Same-origin `/api/download-image` proxy (Express / Netlify Function) -> Blob download.
+ *  4. Browser-session fallback via `target="_blank"` (Google Drive `uc?export=download`, Dropbox `dl=1`,
+ *     or cookie-protected origin URLs that return 403 to unauthenticated server proxies) — uses a new tab
+ *     with `rel="noopener noreferrer"` so the app frame is NEVER replaced or closed.
  */
 
 function sanitizeFileName(raw: string): string {
@@ -91,7 +92,6 @@ function triggerNewTabAttachmentDownload(href: string, filename: string): void {
 
 async function tryCorsBlobFetch(url: string): Promise<Blob | null> {
   try {
-    // Bypass non-CORS cached <img> entries (critical for lh3.googleusercontent.com vary: Origin!)
     const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
     if (response.ok) {
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
@@ -100,7 +100,7 @@ async function tryCorsBlobFetch(url: string): Promise<Blob | null> {
       }
     }
   } catch {
-    // Ignore and try next strategy
+    // Try next strategy
   }
   return null;
 }
@@ -117,7 +117,7 @@ export async function downloadImage(
   const cleanUrl = rawTrimmed.startsWith('data:') ? rawTrimmed : normalizeImageUrl(rawTrimmed);
   const baseName = sanitizeFileName(suggestedName) || 'kep';
 
-  // 1. Data URLs (already embedded base64 / svg — always safe to download directly)
+  // 1. Data URLs
   if (cleanUrl.startsWith('data:')) {
     const mimeMatch = cleanUrl.match(/^data:([^;]+);/);
     const ext = inferExtensionFromUrlOrMime(cleanUrl, mimeMatch ? mimeMatch[1] : null);
@@ -125,7 +125,7 @@ export async function downloadImage(
     return { ok: true, method: 'blob' };
   }
 
-  // 2. Try direct CORS fetch with cache: 'no-store' (works cleanly on static Netlify for Drive CDN, Firebase, etc.)
+  // 2. Direct CORS fetch bypassing non-CORS <img> cache
   const directBlob = await tryCorsBlobFetch(cleanUrl);
   if (directBlob) {
     const ext = inferExtensionFromUrlOrMime(cleanUrl, directBlob.type);
@@ -135,7 +135,7 @@ export async function downloadImage(
     return { ok: true, method: 'blob' };
   }
 
-  // 3. Try same-origin server / Netlify Function endpoint (/api/download-image)
+  // 3. Same-origin / Netlify Function proxy (/api/download-image)
   try {
     const proxyUrl = `/api/download-image?url=${encodeURIComponent(cleanUrl)}&name=${encodeURIComponent(baseName)}`;
     const proxyResp = await fetch(proxyUrl, { cache: 'no-store' });
@@ -151,21 +151,26 @@ export async function downloadImage(
       }
     }
   } catch {
-    // Proxy unavailable
+    // Proxy unavailable or blocked — fall back to browser-authenticated download
   }
 
-  // 4. Safe fallback for Google Drive / Dropbox attachment links on static drag-and-drop hosting
-  // Uses target="_blank" so it NEVER replaces or closes the running React application
+  // 4. Google Drive / Dropbox forced attachment fallback in new tab (preserves browser cookies, never leaves app)
+  const ext = inferExtensionFromUrlOrMime(cleanUrl, null);
   const forcedAttachment = getForcedAttachmentUrl(rawTrimmed) || getForcedAttachmentUrl(cleanUrl);
   if (forcedAttachment) {
-    const ext = inferExtensionFromUrlOrMime(cleanUrl, null);
     triggerNewTabAttachmentDownload(forcedAttachment, `${baseName}.${ext}`);
+    return { ok: true, method: 'attachment' };
+  }
+
+  // 5. Final fallback for cookie-protected or hotlink-protected external servers (opens safely in a new tab, never navigates app)
+  if (/^https?:\/\//i.test(cleanUrl)) {
+    triggerNewTabAttachmentDownload(cleanUrl, `${baseName}.${ext}`);
     return { ok: true, method: 'attachment' };
   }
 
   return {
     ok: false,
     method: 'error',
-    errorMessage: 'A külső képszerver tiltja a közvetlen letöltést.'
+    errorMessage: 'A kép letöltése sikertelen.'
   };
 }
