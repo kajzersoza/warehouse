@@ -1,0 +1,275 @@
+import dns from 'dns/promises';
+import net from 'net';
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
+const FETCH_TIMEOUT_MS = 10000;
+const MAX_REDIRECTS = 5;
+
+function isPrivateOrBlockedIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0) return true;
+  if (a === 10) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 0) return true;
+  if (a === 192 && b === 168) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isPrivateOrBlockedIp(ipRaw: string): boolean {
+  const ip = ipRaw.trim().toLowerCase();
+  const ipVersion = net.isIP(ip);
+  if (ipVersion === 4) {
+    return isPrivateOrBlockedIpv4(ip);
+  }
+  if (ipVersion === 6) {
+    if (ip === '::' || ip === '::1') return true;
+    if (ip.startsWith('::ffff:')) {
+      const mapped = ip.slice('::ffff:'.length);
+      if (net.isIP(mapped) === 4) {
+        return isPrivateOrBlockedIpv4(mapped);
+      }
+    }
+    if (ip.startsWith('fc') || ip.startsWith('fd')) return true;
+    if (/^fe[89ab]/.test(ip)) return true;
+    if (ip.startsWith('ff')) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validateExternalHttpUrl(rawUrl: string): Promise<URL> {
+  if (!rawUrl || rawUrl.length > 2048) {
+    throw new Error('Érvénytelen vagy túl hosszú kép URL.');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error('Hibás kép URL formátum.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Csak HTTP és HTTPS URL engedélyezett.');
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error('Hitelesítési adatok nem szerepelhetnek az URL-ben.');
+  }
+
+  const hostname = parsed.hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !hostname ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    throw new Error('Belső hálózati cím nem engedélyezett.');
+  }
+
+  if (net.isIP(hostname)) {
+    if (isPrivateOrBlockedIp(hostname)) {
+      throw new Error('Privát vagy helyi IP-cím nem engedélyezett.');
+    }
+    return parsed;
+  }
+
+  const records = await dns.lookup(hostname, { all: true });
+  if (!records || records.length === 0) {
+    throw new Error('A kép szerver neve nem oldható fel.');
+  }
+  for (const rec of records) {
+    if (isPrivateOrBlockedIp(rec.address)) {
+      throw new Error('Belső vagy privát IP-címre mutató domain nem engedélyezett.');
+    }
+  }
+
+  return parsed;
+}
+
+async function fetchPublicImageWithRedirects(initialUrl: string): Promise<{
+  response: globalThis.Response;
+  finalUrl: URL;
+}> {
+  let currentUrl = await validateExternalHttpUrl(initialUrl);
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+    let resp: globalThis.Response;
+    try {
+      resp = await fetch(currentUrl.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          Accept: 'image/*,*/*;q=0.8',
+          'User-Agent': 'RaktarImageDownloader/1.0'
+        }
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (resp.status >= 300 && resp.status < 400) {
+      const location = resp.headers.get('location');
+      if (!location) {
+        throw new Error('Érvénytelen átirányítás a kép szerverről.');
+      }
+      const nextUrl = new URL(location, currentUrl);
+      currentUrl = await validateExternalHttpUrl(nextUrl.toString());
+      continue;
+    }
+
+    return { response: resp, finalUrl: currentUrl };
+  }
+
+  throw new Error('Túl sok átirányítás a kép letöltése közben.');
+}
+
+function inferExtensionFromMime(mime: string, fallbackUrl: string): string {
+  const m = mime.toLowerCase();
+  if (m.includes('png')) return 'png';
+  if (m.includes('webp')) return 'webp';
+  if (m.includes('gif')) return 'gif';
+  if (m.includes('bmp')) return 'bmp';
+  if (m.includes('svg')) return 'svg';
+  if (m.includes('jpeg') || m.includes('jpg')) return 'jpg';
+
+  const clean = fallbackUrl.split('?')[0].split('#')[0].toLowerCase();
+  const match = clean.match(/\.(png|jpe?g|webp|gif|bmp|svg)$/);
+  if (match) {
+    return match[1] === 'jpeg' ? 'jpg' : match[1];
+  }
+  return 'jpg';
+}
+
+function sanitizeDownloadBaseName(raw: string | null): string {
+  if (!raw || !raw.trim()) return 'kep';
+  const cleaned = raw
+    .trim()
+    .replace(/[\\/:*?"<>|\r\n]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 80);
+  return cleaned || 'kep';
+}
+
+export default async function handler(req: Request): Promise<Response> {
+  if (req.method !== 'GET') {
+    return new Response(JSON.stringify({ error: 'Csak GET kérés engedélyezett.' }), {
+      status: 405,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  const reqUrl = new URL(req.url);
+  const rawUrl = (reqUrl.searchParams.get('url') || '').trim();
+  const requestedName = sanitizeDownloadBaseName(reqUrl.searchParams.get('name'));
+
+  if (!rawUrl) {
+    return new Response(JSON.stringify({ error: 'Hiányzó kép URL paraméter.' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+
+  try {
+    const { response, finalUrl } = await fetchPublicImageWithRedirects(rawUrl);
+
+    if (!response.ok) {
+      return new Response(
+        JSON.stringify({ error: `A külső képszerver hibával tért vissza (${response.status}).` }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      return new Response(
+        JSON.stringify({ error: 'A megadott hivatkozás nem képfájlra mutat.' }),
+        { status: 415, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const contentLengthHeader = response.headers.get('content-length');
+    if (contentLengthHeader && Number(contentLengthHeader) > MAX_IMAGE_BYTES) {
+      return new Response(
+        JSON.stringify({ error: 'A kép mérete meghaladja a 20 MB-os korlátot.' }),
+        { status: 413, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (!response.body) {
+      return new Response(
+        JSON.stringify({ error: 'Üres válasz érkezett a képszervertől.' }),
+        { status: 502, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_IMAGE_BYTES) {
+          await reader.cancel();
+          return new Response(
+            JSON.stringify({ error: 'A kép mérete meghaladja a 20 MB-os korlátot.' }),
+            { status: 413, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        chunks.push(value);
+      }
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    const ext = inferExtensionFromMime(contentType, finalUrl.toString());
+    const safeFileName = `${requestedName}.${ext}`;
+    const asciiFallback = safeFileName.replace(/[^\x20-\x7E]/g, '_');
+
+    return new Response(merged, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(totalBytes),
+        'Content-Disposition': `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(safeFileName)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': 'sandbox',
+        'Cache-Control': 'no-store'
+      }
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Ismeretlen hiba a kép letöltése közben.';
+    const isValidationError =
+      msg.includes('URL') ||
+      msg.includes('engedélyezett') ||
+      msg.includes('IP-cím') ||
+      msg.includes('nem oldható fel');
+    return new Response(JSON.stringify({ error: msg }), {
+      status: isValidationError ? 400 : 502,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}

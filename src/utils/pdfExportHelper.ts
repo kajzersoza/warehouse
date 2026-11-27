@@ -168,9 +168,12 @@ async function tryLoadImageAsDataUrl(rawUrl?: string): Promise<LoadedPdfImage | 
     if (!url.startsWith('data:')) {
       let blob: Blob | null = null;
       try {
-        const resp = await fetch(url, { mode: 'cors', signal: controller.signal });
+        const resp = await fetch(url, { mode: 'cors', cache: 'no-store', signal: controller.signal });
         if (resp.ok) {
-          blob = await resp.blob();
+          const ct = (resp.headers.get('content-type') || '').toLowerCase();
+          if (!ct || ct.startsWith('image/') || ct === 'application/octet-stream') {
+            blob = await resp.blob();
+          }
         }
       } catch {
         // Direct CORS fetch failed — fall back to same-origin image proxy
@@ -179,6 +182,7 @@ async function tryLoadImageAsDataUrl(rawUrl?: string): Promise<LoadedPdfImage | 
       if (!blob) {
         try {
           const proxyResp = await fetch(`/api/download-image?url=${encodeURIComponent(url)}`, {
+            cache: 'no-store',
             signal: controller.signal
           });
           if (proxyResp.ok && (proxyResp.headers.get('content-type') || '').toLowerCase().startsWith('image/')) {

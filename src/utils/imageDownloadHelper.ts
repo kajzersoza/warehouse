@@ -2,8 +2,12 @@ import { normalizeImageUrl } from './imageHelper';
 
 /**
  * Utility to download opened/previewed images cleanly without navigating the app frame away.
- * Only triggers <a download> using data: or same-origin blob: URLs so the browser ALWAYS downloads
- * the file rather than opening/navigating to a cross-origin image in place of the application.
+ * - Uses `cache: 'no-store'` on CORS fetch so cached non-CORS <img> responses (e.g. Google Drive CDN)
+ *   do not cause false CORS failures on static hosting like Netlify.
+ * - Falls back to same-origin `/api/download-image` (Express or Netlify Function).
+ * - If deployed statically without backend functions and CORS is strictly blocked by the origin,
+ *   uses safe attachment links with `target="_blank"` for Drive/Dropbox rather than ever navigating
+ *   the current application window away.
  */
 
 function sanitizeFileName(raw: string): string {
@@ -36,6 +40,33 @@ function inferExtensionFromUrlOrMime(url: string, mime?: string | null): string 
   return 'jpg';
 }
 
+function extractGoogleDriveFileId(url: string): string | null {
+  const m1 = url.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+  if (m1 && m1[1]) return m1[1];
+
+  const m2 = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (m2 && m2[1]) return m2[1];
+
+  const m3 = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (m3 && m3[1]) return m3[1];
+
+  return null;
+}
+
+function getForcedAttachmentUrl(url: string): string | null {
+  const driveId = extractGoogleDriveFileId(url);
+  if (driveId) {
+    return `https://drive.google.com/uc?export=download&id=${driveId}`;
+  }
+  if (url.includes('dropbox.com')) {
+    if (url.includes('raw=1')) return url.replace('raw=1', 'dl=1');
+    if (url.includes('dl=0')) return url.replace('dl=0', 'dl=1');
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}dl=1`;
+  }
+  return null;
+}
+
 function triggerBlobOrDataDownload(href: string, filename: string): void {
   const link = document.createElement('a');
   link.href = href;
@@ -46,10 +77,38 @@ function triggerBlobOrDataDownload(href: string, filename: string): void {
   document.body.removeChild(link);
 }
 
+function triggerNewTabAttachmentDownload(href: string, filename: string): void {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+async function tryCorsBlobFetch(url: string): Promise<Blob | null> {
+  try {
+    // Bypass non-CORS cached <img> entries (critical for lh3.googleusercontent.com vary: Origin!)
+    const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
+    if (response.ok) {
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (!contentType || contentType.startsWith('image/') || contentType === 'application/octet-stream') {
+        return await response.blob();
+      }
+    }
+  } catch {
+    // Ignore and try next strategy
+  }
+  return null;
+}
+
 export async function downloadImage(
   imageUrl: string,
   suggestedName = 'termek_kep'
-): Promise<{ ok: boolean; method: 'blob' | 'proxy' | 'error'; errorMessage?: string }> {
+): Promise<{ ok: boolean; method: 'blob' | 'proxy' | 'attachment' | 'error'; errorMessage?: string }> {
   if (!imageUrl || !imageUrl.trim()) {
     return { ok: false, method: 'error', errorMessage: 'Nincs érvényes kép URL.' };
   }
@@ -66,28 +125,20 @@ export async function downloadImage(
     return { ok: true, method: 'blob' };
   }
 
-  // 2. Try direct CORS fetch -> Blob -> blob: object URL download
-  try {
-    const response = await fetch(cleanUrl, { mode: 'cors' });
-    if (response.ok) {
-      const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      if (!contentType || contentType.startsWith('image/') || contentType === 'application/octet-stream') {
-        const blob = await response.blob();
-        const ext = inferExtensionFromUrlOrMime(cleanUrl, blob.type);
-        const objectUrl = URL.createObjectURL(blob);
-        triggerBlobOrDataDownload(objectUrl, `${baseName}.${ext}`);
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
-        return { ok: true, method: 'blob' };
-      }
-    }
-  } catch {
-    // CORS restriction — use same-origin backend proxy endpoint
+  // 2. Try direct CORS fetch with cache: 'no-store' (works cleanly on static Netlify for Drive CDN, Firebase, etc.)
+  const directBlob = await tryCorsBlobFetch(cleanUrl);
+  if (directBlob) {
+    const ext = inferExtensionFromUrlOrMime(cleanUrl, directBlob.type);
+    const objectUrl = URL.createObjectURL(directBlob);
+    triggerBlobOrDataDownload(objectUrl, `${baseName}.${ext}`);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+    return { ok: true, method: 'blob' };
   }
 
-  // 3. Use same-origin server endpoint (/api/download-image) -> Blob -> blob: object URL download
+  // 3. Try same-origin server / Netlify Function endpoint (/api/download-image)
   try {
     const proxyUrl = `/api/download-image?url=${encodeURIComponent(cleanUrl)}&name=${encodeURIComponent(baseName)}`;
-    const proxyResp = await fetch(proxyUrl);
+    const proxyResp = await fetch(proxyUrl, { cache: 'no-store' });
     if (proxyResp.ok) {
       const contentType = (proxyResp.headers.get('content-type') || '').toLowerCase();
       if (contentType.startsWith('image/')) {
@@ -99,20 +150,22 @@ export async function downloadImage(
         return { ok: true, method: 'proxy' };
       }
     }
-
-    let serverError = 'A kép letöltése sikertelen.';
-    try {
-      const errJson = (await proxyResp.json()) as { error?: string };
-      if (errJson?.error) serverError = errJson.error;
-    } catch {
-      // Ignore JSON parse error
-    }
-    return { ok: false, method: 'error', errorMessage: serverError };
   } catch {
-    return {
-      ok: false,
-      method: 'error',
-      errorMessage: 'Nem sikerült kapcsolódni a letöltési szolgáltatáshoz.'
-    };
+    // Proxy unavailable
   }
+
+  // 4. Safe fallback for Google Drive / Dropbox attachment links on static drag-and-drop hosting
+  // Uses target="_blank" so it NEVER replaces or closes the running React application
+  const forcedAttachment = getForcedAttachmentUrl(rawTrimmed) || getForcedAttachmentUrl(cleanUrl);
+  if (forcedAttachment) {
+    const ext = inferExtensionFromUrlOrMime(cleanUrl, null);
+    triggerNewTabAttachmentDownload(forcedAttachment, `${baseName}.${ext}`);
+    return { ok: true, method: 'attachment' };
+  }
+
+  return {
+    ok: false,
+    method: 'error',
+    errorMessage: 'A külső képszerver tiltja a közvetlen letöltést.'
+  };
 }
