@@ -16,11 +16,13 @@ import {
   Tag,
   UploadCloud,
   Link2,
-  Download
+  Download,
+  FileDown
 } from 'lucide-react';
 import { ProductNote } from '../types/product';
 import { normalizeImageUrl } from '../utils/imageHelper';
 import { downloadImage } from '../utils/imageDownloadHelper';
+import { exportSingleImageToPdf } from '../utils/pdfExportHelper';
 
 interface ProductNotesSectionProps {
   productId: string;
@@ -110,6 +112,8 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
   const [isDownloadingImage, setIsDownloadingImage] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [isExportingImagePdf, setIsExportingImagePdf] = useState(false);
+  const [imagePdfDone, setImagePdfDone] = useState(false);
 
   const handleDownloadPreviewImage = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -127,6 +131,25 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
       }
     } finally {
       setIsDownloadingImage(false);
+    }
+  };
+
+  const handleExportPreviewImagePdf = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activePreviewImage || isExportingImagePdf) return;
+    setIsExportingImagePdf(true);
+    setDownloadError(null);
+    try {
+      const result = await exportSingleImageToPdf(activePreviewImage, `${productId}_notesz_kep`);
+      if (result.ok) {
+        setImagePdfDone(true);
+        setTimeout(() => setImagePdfDone(false), 2000);
+      } else {
+        setDownloadError(result.errorMessage || 'A PDF készítése sikertelen.');
+        setTimeout(() => setDownloadError(null), 3500);
+      }
+    } finally {
+      setIsExportingImagePdf(false);
     }
   };
 
@@ -864,6 +887,18 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
                 {downloadDone ? <Check className="w-4 h-4 text-emerald-300" /> : <Download className="w-4 h-4" />}
                 <span>
                   {isDownloadingImage ? 'Letöltés...' : downloadDone ? 'Letöltve' : 'Kép letöltése'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportPreviewImagePdf}
+                disabled={isExportingImagePdf}
+                className="px-3 h-9 rounded-full bg-[#2F223A] hover:bg-[#3A5D6B] text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors cursor-pointer disabled:opacity-60"
+                title="Csak a kép mentése PDF fájlba"
+              >
+                {imagePdfDone ? <Check className="w-4 h-4 text-emerald-300" /> : <FileDown className="w-4 h-4 text-[#79B6B8]" />}
+                <span>
+                  {isExportingImagePdf ? 'PDF...' : imagePdfDone ? 'PDF kész' : 'Kép PDF-be'}
                 </span>
               </button>
               <button

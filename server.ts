@@ -180,6 +180,46 @@ function sanitizeDownloadBaseName(raw: unknown): string {
   return cleaned || 'kep';
 }
 
+function extractGoogleDriveIdFromUrl(rawUrl: string): string | null {
+  const m1 = rawUrl.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+  if (m1 && m1[1]) return m1[1];
+  const m2 = rawUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (m2 && m2[1]) return m2[1];
+  const m3 = rawUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (m3 && m3[1]) return m3[1];
+  return null;
+}
+
+async function fetchPublicImageWithDriveFallbacks(rawUrl: string): Promise<{
+  response: globalThis.Response;
+  finalUrl: URL;
+}> {
+  const candidates = [rawUrl];
+  const driveId = extractGoogleDriveIdFromUrl(rawUrl);
+  if (driveId) {
+    const alts = [
+      `https://lh3.googleusercontent.com/d/${driveId}=w2000`,
+      `https://drive.google.com/uc?export=download&id=${driveId}`,
+      `https://drive.usercontent.google.com/download?id=${driveId}&export=download`
+    ];
+    for (const alt of alts) {
+      if (alt !== rawUrl) candidates.push(alt);
+    }
+  }
+
+  let lastResult: { response: globalThis.Response; finalUrl: URL } | null = null;
+  for (const candidate of candidates) {
+    const attempt = await fetchPublicImageWithRedirects(candidate);
+    lastResult = attempt;
+    const ct = (attempt.response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (attempt.response.ok && ct.startsWith('image/')) {
+      return attempt;
+    }
+  }
+
+  return lastResult!;
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
@@ -194,7 +234,7 @@ async function startServer() {
     }
 
     try {
-      const { response, finalUrl } = await fetchPublicImageWithRedirects(rawUrl);
+      const { response, finalUrl } = await fetchPublicImageWithDriveFallbacks(rawUrl);
 
       if (!response.ok) {
         res.status(502).json({ error: `A külső képszerver hibával tért vissza (${response.status}).` });

@@ -14,10 +14,12 @@ import {
   Link2,
   Star,
   Download,
-  Check
+  Check,
+  FileDown
 } from 'lucide-react';
 import { normalizeImageUrl } from '../utils/imageHelper';
 import { downloadImage } from '../utils/imageDownloadHelper';
+import { exportSingleImageToPdf } from '../utils/pdfExportHelper';
 
 interface ImageGalleryWithZoomProps {
   images: string[];
@@ -44,6 +46,8 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfDone, setPdfDone] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const normalizedImages = (images || []).map(normalizeImageUrl);
@@ -55,6 +59,7 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
     setPanPosition({ x: 0, y: 0 });
     setDownloadDone(false);
     setDownloadError(null);
+    setPdfDone(false);
   }, [selectedIndex, isZoomOpen]);
 
   const handleDownloadActiveImage = async (e: React.MouseEvent) => {
@@ -74,6 +79,26 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
       }
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleExportImagePdf = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activeImage || isExportingPdf) return;
+    setIsExportingPdf(true);
+    setDownloadError(null);
+    try {
+      const idxSuffix = normalizedImages.length > 1 ? `_${selectedIndex + 1}` : '';
+      const result = await exportSingleImageToPdf(activeImage, `${productName || 'termek'}${idxSuffix}`);
+      if (result.ok) {
+        setPdfDone(true);
+        setTimeout(() => setPdfDone(false), 2000);
+      } else {
+        setDownloadError(result.errorMessage || 'A PDF készítése sikertelen.');
+        setTimeout(() => setDownloadError(null), 3500);
+      }
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
@@ -451,6 +476,23 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
                 )}
                 <span className="hidden sm:inline">
                   {isDownloading ? 'Letöltés...' : downloadDone ? 'Letöltve' : 'Kép letöltése'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportImagePdf}
+                disabled={isExportingPdf}
+                className="p-2.5 bg-[#2F223A] hover:bg-[#3A5D6B] text-white rounded-lg transition-colors flex items-center gap-1.5 font-semibold text-sm cursor-pointer disabled:opacity-60"
+                title="Csak a kép mentése PDF fájlba"
+              >
+                {pdfDone ? (
+                  <Check className="w-5 h-5 text-emerald-300" />
+                ) : (
+                  <FileDown className="w-5 h-5 text-[#79B6B8]" />
+                )}
+                <span className="hidden sm:inline">
+                  {isExportingPdf ? 'PDF...' : pdfDone ? 'PDF kész' : 'Kép PDF-be'}
                 </span>
               </button>
 

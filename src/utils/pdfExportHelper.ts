@@ -154,13 +154,55 @@ interface LoadedPdfImage {
   height: number;
 }
 
-async function tryLoadImageAsDataUrl(rawUrl?: string): Promise<LoadedPdfImage | null> {
+function drawImgToPdfDataUrl(img: HTMLImageElement, maxDim: number): LoadedPdfImage | null {
+  try {
+    const natW = img.naturalWidth || img.width || 400;
+    const natH = img.naturalHeight || img.height || 400;
+    const ratio = Math.min(1, maxDim / Math.max(natW, natH));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(natW * ratio));
+    canvas.height = Math.max(1, Math.round(natH * ratio));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    return {
+      dataUrl,
+      format: 'JPEG',
+      width: canvas.width,
+      height: canvas.height
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function tryLoadImageViaCrossOriginImg(url: string, maxDim: number): Promise<LoadedPdfImage | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const timer = setTimeout(() => resolve(null), 8000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(drawImgToPdfDataUrl(img, maxDim));
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+async function tryLoadImageAsDataUrl(rawUrl?: string, maxDim = 900): Promise<LoadedPdfImage | null> {
   if (!rawUrl || !rawUrl.trim()) return null;
   const url = normalizeImageUrl(rawUrl.trim());
   if (!url) return null;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
+  const timer = setTimeout(() => controller.abort(), 15000);
 
   let objectUrlToRevoke: string | null = null;
   try {
@@ -176,7 +218,12 @@ async function tryLoadImageAsDataUrl(rawUrl?: string): Promise<LoadedPdfImage | 
           }
         }
       } catch {
-        // Direct CORS fetch failed — fall back to same-origin image proxy
+        // Direct CORS fetch failed — try next method
+      }
+
+      if (!blob) {
+        const viaImg = await tryLoadImageViaCrossOriginImg(url, maxDim);
+        if (viaImg) return viaImg;
       }
 
       if (!blob) {
@@ -200,34 +247,7 @@ async function tryLoadImageAsDataUrl(rawUrl?: string): Promise<LoadedPdfImage | 
 
     const loaded = await new Promise<LoadedPdfImage | null>((resolve) => {
       const img = new Image();
-      img.onload = () => {
-        try {
-          const maxDim = 900;
-          const natW = img.naturalWidth || img.width || 400;
-          const natH = img.naturalHeight || img.height || 400;
-          const ratio = Math.min(1, maxDim / Math.max(natW, natH));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(natW * ratio));
-          canvas.height = Math.max(1, Math.round(natH * ratio));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(null);
-            return;
-          }
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          resolve({
-            dataUrl,
-            format: 'JPEG',
-            width: canvas.width,
-            height: canvas.height
-          });
-        } catch {
-          resolve(null);
-        }
-      };
+      img.onload = () => resolve(drawImgToPdfDataUrl(img, maxDim));
       img.onerror = () => resolve(null);
       img.src = imgSrc;
     });
@@ -1055,3 +1075,108 @@ export async function exportMeterBoxSearchResultsToPdf(data: MeterBoxSearchPdfDa
   applyPdfFooters(doc, 'Mérődoboz Kereső Jelentés');
   doc.save(`Merodoboz_Kereses_${formatDateIsoShort()}.pdf`);
 }
+
+// ============================================================================
+// 4. SINGLE IMAGE ONLY PDF EXPORT
+// ============================================================================
+
+function printSingleImageAsPdfFallback(rawUrl: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const normalized = rawUrl.startsWith('data:') ? rawUrl : normalizeImageUrl(rawUrl.trim());
+    if (!normalized) {
+      resolve(false);
+      return;
+    }
+
+    const existing = document.getElementById('single-image-print-root');
+    if (existing) existing.remove();
+
+    const container = document.createElement('div');
+    container.id = 'single-image-print-root';
+
+    const img = document.createElement('img');
+    img.src = normalized;
+    img.alt = 'Kép PDF nyomtatás';
+    container.appendChild(img);
+    document.body.appendChild(container);
+    document.body.classList.add('printing-single-image');
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.body.classList.remove('printing-single-image');
+      container.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(cleanup, 60000);
+
+    const triggerPrint = () => {
+      try {
+        window.print();
+        resolve(true);
+      } catch {
+        cleanup();
+        resolve(false);
+      }
+    };
+
+    if (img.complete) {
+      setTimeout(triggerPrint, 80);
+    } else {
+      img.onload = () => setTimeout(triggerPrint, 80);
+      img.onerror = () => {
+        cleanup();
+        resolve(false);
+      };
+    }
+  });
+}
+
+export async function exportSingleImageToPdf(
+  imageUrl: string,
+  suggestedName = 'termek_kep'
+): Promise<{ ok: boolean; errorMessage?: string }> {
+  const loaded = await tryLoadImageAsDataUrl(imageUrl, 2200);
+  if (loaded) {
+    const orientation: 'portrait' | 'landscape' = loaded.width > loaded.height ? 'landscape' : 'portrait';
+    const doc = new jsPDF({
+      orientation,
+      unit: 'mm',
+      format: 'a4',
+      compress: true
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 8;
+    const maxW = pageWidth - margin * 2;
+    const maxH = pageHeight - margin * 2;
+
+    const scale = Math.min(maxW / loaded.width, maxH / loaded.height);
+    const drawW = loaded.width * scale;
+    const drawH = loaded.height * scale;
+    const x = (pageWidth - drawW) / 2;
+    const y = (pageHeight - drawH) / 2;
+
+    doc.addImage(loaded.dataUrl, loaded.format, x, y, drawW, drawH);
+
+    const safeName = sanitizePdfFilename(suggestedName || 'kep') || 'kep';
+    doc.save(`${safeName}.pdf`);
+    return { ok: true };
+  }
+
+  // Fallback: print-only view containing ONLY the image (saves as PDF via browser dialog even for cookie-protected images)
+  const printed = await printSingleImageAsPdfFallback(imageUrl);
+  if (printed) {
+    return { ok: true };
+  }
+
+  return {
+    ok: false,
+    errorMessage: 'A kép nem exportálható PDF-be erről a forrásról.'
+  };
+}
+
