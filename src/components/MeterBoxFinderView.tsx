@@ -20,11 +20,13 @@ import {
   Layers,
   Box,
   Boxes,
-  MapPin
+  MapPin,
+  FileDown
 } from 'lucide-react';
 import { Product, ProductComponentRelation, ProductMatingPairRelation } from '../types/product';
 import { isConnectorCategory } from '../services/connectorTerminalService';
 import { getConnectedMatingPairsForProduct } from '../services/matingPairService';
+import { exportMeterBoxSearchResultsToPdf } from '../utils/pdfExportHelper';
 
 export interface SelectedConnectorReq {
   connectorId: string;
@@ -126,6 +128,7 @@ export const MeterBoxFinderView: React.FC<MeterBoxFinderViewProps> = ({
   // Dobozok száma szerinti szűrés kombinációknál: 'ALL' | 2 | 3 | 4 | 5
   const [comboSizeFilter, setComboSizeFilter] = useState<'ALL' | 2 | 3 | 4 | 5>('ALL');
   const [resultSearchQuery, setResultSearchQuery] = useState('');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   // 1. Termékek gyorstérképe (ID -> Product)
   const productMap = useMemo(() => {
@@ -1357,16 +1360,73 @@ export const MeterBoxFinderView: React.FC<MeterBoxFinderViewProps> = ({
                   </button>
                 </div>
 
-                <div className="text-[11px] text-stone-400 font-medium">
-                  {counts.singleFull > 0 ? (
-                    <span className="text-emerald-700 font-bold">
-                      ✓ Van közvetlen egyedi doboz teljes fedéssel
-                    </span>
-                  ) : counts.comboFull > 0 ? (
-                    <span className="text-purple-700 font-bold">
-                      ★ Több dobozos kombinációval (X + Y + ...) érhető el teljes fedés
-                    </span>
-                  ) : null}
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="text-[11px] text-stone-400 font-medium">
+                    {counts.singleFull > 0 ? (
+                      <span className="text-emerald-700 font-bold">
+                        ✓ Van közvetlen egyedi doboz teljes fedéssel
+                      </span>
+                    ) : counts.comboFull > 0 ? (
+                      <span className="text-purple-700 font-bold">
+                        ★ Több dobozos kombinációval (X + Y + ...) érhető el teljes fedés
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={
+                      isExportingPdf ||
+                      (filteredResults.length === 0 && filteredCombinations.length === 0)
+                    }
+                    onClick={async () => {
+                      if (isExportingPdf) return;
+                      setIsExportingPdf(true);
+                      try {
+                        const selectedProd = selectedProductId
+                          ? productMap.get(selectedProductId.trim().toLowerCase()) || null
+                          : null;
+                        const statusMapLabel: Record<string, string> = {
+                          ALL: 'Összes státusz',
+                          FULL: 'Csak teljes egyezés',
+                          QUANTITY_MISMATCH: 'Eltérő darabszám',
+                          PARTIAL: 'Csak részleges'
+                        };
+                        const modeMapLabel: Record<string, string> = {
+                          ALL: 'Egyedi és kombinált találatok',
+                          SINGLE: 'Csak egyedi mérődobozok',
+                          COMBOS: 'Csak kombinációk'
+                        };
+                        const filterParts = [
+                          statusMapLabel[statusFilter] || statusFilter,
+                          modeMapLabel[viewModeFilter] || viewModeFilter
+                        ];
+                        if (comboSizeFilter !== 'ALL') {
+                          filterParts.push(`${comboSizeFilter} dobozos kombinációk`);
+                        }
+                        if (resultSearchQuery.trim()) {
+                          filterParts.push(`Keresés: "${resultSearchQuery.trim()}"`);
+                        }
+
+                        await exportMeterBoxSearchResultsToPdf({
+                          selectedProduct: selectedProd,
+                          requirements: connectorRequirements,
+                          singleMatches: viewModeFilter === 'COMBOS' ? [] : filteredResults,
+                          combinations: viewModeFilter === 'SINGLE' ? [] : filteredCombinations,
+                          filterSummary: filterParts.join(' | ')
+                        });
+                      } catch (err) {
+                        console.error('Failed to export meterbox PDF:', err);
+                      } finally {
+                        setIsExportingPdf(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#3A5D6B] hover:bg-[#2a4550] text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Mérődoboz keresési eredmények mentése PDF fájlba"
+                  >
+                    <FileDown className="w-3.5 h-3.5 text-[#79B6B8]" />
+                    <span>{isExportingPdf ? 'PDF készítése...' : 'PDF Mentés'}</span>
+                  </button>
                 </div>
               </div>
             </div>

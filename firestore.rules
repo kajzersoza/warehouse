@@ -214,172 +214,109 @@ service cloud.firestore {
 
     // Products Collection
     match /products/{docId} {
-      // Allow reading products
       allow get, list: if true;
-
-      // Allow creating product with valid ID and payload
-      allow create: if isValidId(docId)
-        && isValidProduct(incoming())
-        && (isSignedIn() || true); // Allow warehouse management in prototype or with auth
-
-      // Allow updates adhering to validation
-      allow update: if isValidId(docId)
-        && isValidProduct(incoming());
-
-      // Allow deletion
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProduct(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Components Collection (Built-in parts / Beépülő alkatrészek)
     match /product_components/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductComponent(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductComponent(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductComponent(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Meter Box Relations (Termék <-> Mérődoboz kapcsolatok)
     match /product_meterboxes/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductMeterBox(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductMeterBox(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductMeterBox(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Connector Terminal Relations (Konnektor <-> Saru kapcsolatok)
     match /product_connector_terminals/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductConnectorTerminal(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductConnectorTerminal(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductConnectorTerminal(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Mating Pair Relations (Konnektor <-> Konnektor, Saru <-> Saru ellenpárok)
     match /product_mating_pairs/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductMatingPair(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductMatingPair(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductMatingPair(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Terminal-Fej Relations (Saru <-> Saruzófej kapcsolatok)
     match /product_terminal_fejek/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductTerminalFej(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductTerminalFej(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductTerminalFej(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Terminal-Fej Disconnections (Leválasztott Saru <-> Saruzófej kapcsolatok)
     match /product_terminal_fej_disconnections/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductTerminalFejDisconnection(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductTerminalFejDisconnection(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductTerminalFejDisconnection(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Similar Relations (Bármely termék <-> Bármely termék Hasonló kapcsolat)
     match /product_similars/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductSimilar(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductSimilar(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductSimilar(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Notes Collection (Notesz bejegyzések, megjegyzések, fényképek)
+    // Megjegyzés hozzáadása mindenkinek engedélyezett (bejelentkezés nélkül is), módosítás/törlés csak bejelentkezve
     match /product_notes/{docId} {
       allow get, list: if true;
-
-      allow create: if isValidId(docId)
-        && isValidProductNote(incoming());
-
-      allow update: if isValidId(docId)
-        && isValidProductNote(incoming());
-
-      allow delete: if isValidId(docId);
+      allow create: if isValidId(docId) && isValidProductNote(incoming());
+      allow update: if isValidId(docId) && isSignedIn() && isValidProductNote(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Users Collection (Profiles & RBAC Roles)
     match /users/{userId} {
       allow get, list: if true;
-
-      allow create: if isValidId(userId)
-        && isValidUser(incoming());
-
-      allow update: if isValidId(userId)
-        && isValidUser(incoming());
-
-      allow delete: if isValidId(userId);
+      allow create, update: if isValidId(userId) && (isSignedIn() || isValidUser(incoming()));
+      allow delete: if isValidId(userId) && isSignedIn();
     }
 
     // Warehouse Positions Collection (Raktár pozíciók)
     match /warehouse_positions/{docId} {
       allow get, list: if true;
-      allow create, update: if isValidId(docId) && isValidWarehousePosition(incoming());
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidWarehousePosition(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Warehouse Transactions Collection (Raktári készletmozgások / tranzakciók)
     match /warehouse_transactions/{docId} {
       allow get, list: if true;
-      allow create, update: if isValidId(docId) && isValidWarehouseTransaction(incoming());
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidWarehouseTransaction(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Maintenances Collection (Karbantartások)
     match /product_maintenances/{docId} {
       allow get, list: if true;
-      allow create, update: if isValidId(docId) && isValidProductMaintenance(incoming());
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductMaintenance(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Kanban Items Collection (Kanban feladatok)
     match /kanban_items/{docId} {
       allow get, list: if true;
-      allow create, update: if isValidId(docId) && isValidKanbanItem(incoming());
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidKanbanItem(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
 
     // Product Orders Collection (Megrendelések)
     match /product_orders/{docId} {
       allow get, list: if true;
-      allow create, update: if isValidId(docId) && isValidProductOrder(incoming());
-      allow delete: if isValidId(docId);
+      allow create, update: if isValidId(docId) && isSignedIn() && isValidProductOrder(incoming());
+      allow delete: if isValidId(docId) && isSignedIn();
     }
   }
 }

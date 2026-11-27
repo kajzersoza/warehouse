@@ -19,16 +19,19 @@ import {
   Plus,
   SlidersHorizontal,
   RotateCcw,
-  Pin
+  Pin,
+  FileDown
 } from 'lucide-react';
 import { Product, WarehouseTransaction } from '../types/product';
 import { naturalCompare } from '../utils/sortHelper';
 import { isConnectorCategory } from '../services/connectorTerminalService';
 import { KanbanItem, KanbanStatus, KANBAN_STATUS_CONFIG } from '../types/kanban';
 import { getProductKanbanStatus } from '../services/kanbanService';
-import { ProductOrder } from '../types/order';
+import { ProductOrder, ORDER_STATUS_CONFIG } from '../types/order';
+import { getProductOrderStatus } from '../services/orderService';
 import { OrderStockIndicator } from './OrderStockIndicator';
 import { PinnedProductsTray } from './PinnedProductsTray';
+import { exportSearchResultsToPdf } from '../utils/pdfExportHelper';
 
 export interface ActiveFilter {
   type: 'category' | 'manufacturer' | 'feeding';
@@ -104,6 +107,7 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
   const [sortBy, setSortBy] = useState<'id' | 'name' | 'factoryCode' | 'date'>(saved?.sortBy || 'id');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(saved?.sortOrder || 'asc');
   const [currentPage, setCurrentPage] = useState<number>(saved?.currentPage || 1);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   // Map product ID to warehouse transaction calculated stock & positions
   const productWarehouseMap = useMemo(() => {
@@ -416,6 +420,58 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
   const paginatedProducts = useMemo(() => {
     return filteredProducts.slice(startIndex, endIndex);
   }, [filteredProducts, startIndex, endIndex]);
+
+  const handleExportSearchPdf = async () => {
+    if (isExportingPdf || filteredProducts.length === 0) return;
+    setIsExportingPdf(true);
+    try {
+      const activeFilterLabels: string[] = [];
+      if (selectedCategories.length > 0) activeFilterLabels.push(`Kategória: ${selectedCategories.join(', ')}`);
+      if (selectedManufacturers.length > 0) activeFilterLabels.push(`Gyártó: ${selectedManufacturers.join(', ')}`);
+      if (selectedFeedings.length > 0) activeFilterLabels.push(`Adagolás: ${selectedFeedings.join(', ')}`);
+      if (selectedInsulationTypes.length > 0) activeFilterLabels.push(`Szigetelés: ${selectedInsulationTypes.join(', ')}`);
+      if (selectedInsulationGripperTypes.length > 0) activeFilterLabels.push(`Szigm. típus: ${selectedInsulationGripperTypes.join(', ')}`);
+      if (selectedConnectorTypes.length > 0) activeFilterLabels.push(`Konnektor típus: ${selectedConnectorTypes.join(', ')}`);
+      if (selectedTerminalTypes.length > 0) activeFilterLabels.push(`Saru típus: ${selectedTerminalTypes.join(', ')}`);
+
+      const sortFieldLabel =
+        sortBy === 'id' ? 'Termék ID' : sortBy === 'name' ? 'Megnevezés' : sortBy === 'factoryCode' ? 'Gyári kód' : 'Dátum';
+      const sortLabel = `${sortFieldLabel} (${sortOrder === 'asc' ? 'növekvő' : 'csökkenő'})`;
+
+      const items = filteredProducts.map((p) => {
+        const pidLower = (p.productId || '').trim().toLowerCase();
+        const whInfo = productWarehouseMap.get(pidLower);
+        const effectiveStock =
+          whInfo !== undefined
+            ? whInfo.totalQuantity
+            : p.stockQuantity !== undefined && p.stockQuantity !== null && !isNaN(Number(p.stockQuantity))
+            ? Number(p.stockQuantity)
+            : 0;
+        const kanbanInfo = getProductKanbanStatus(p.productId, kanbanItems);
+        const orderInfo = getProductOrderStatus(p.productId, orders);
+
+        return {
+          product: p,
+          effectiveStock,
+          positions: whInfo?.positions || [],
+          kanbanLabel: kanbanInfo.inKanban && kanbanInfo.status ? KANBAN_STATUS_CONFIG[kanbanInfo.status]?.label : undefined,
+          orderLabel: orderInfo.hasOrder && orderInfo.status ? ORDER_STATUS_CONFIG[orderInfo.status]?.label : undefined
+        };
+      });
+
+      await exportSearchResultsToPdf({
+        items,
+        totalCatalogCount: products.length,
+        searchTerm,
+        activeFilterLabels,
+        sortLabel
+      });
+    } catch (err) {
+      console.error('Failed to export search results PDF:', err);
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-5 pb-16">
@@ -993,6 +1049,17 @@ export const ProductListView: React.FC<ProductListViewProps> = ({
               ) : (
                 <ArrowUpDown className="w-3 h-3 opacity-40" />
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportSearchPdf}
+              disabled={isExportingPdf || filteredProducts.length === 0}
+              className="ml-1 px-3 py-1.5 rounded-lg bg-[#3A5D6B] hover:bg-[#2a4550] text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Aktuális keresési és szűrési eredmények mentése PDF fájlba"
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#79B6B8]" />
+              <span>{isExportingPdf ? 'PDF készítése...' : 'PDF Mentés'}</span>
             </button>
           </div>
         </div>

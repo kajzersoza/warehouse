@@ -1135,28 +1135,66 @@ export default function App() {
         )}
 
         {(currentView === 'csv-import' || currentView === 'data-import') && (
-          <CsvImportView
-            key={activeImportTab}
-            onBack={handleGoBack}
-            onGoToList={handleGoToList}
-            onImportComplete={() => {
-              handleGoToList();
-            }}
-            initialTab={activeImportTab}
-            existingProducts={products}
-          />
+          isEditor ? (
+            <CsvImportView
+              key={activeImportTab}
+              onBack={handleGoBack}
+              onGoToList={handleGoToList}
+              onImportComplete={() => {
+                handleGoToList();
+              }}
+              initialTab={activeImportTab}
+              existingProducts={products}
+            />
+          ) : (
+            <div className="max-w-xl mx-auto my-12 p-8 bg-white rounded-2xl border-2 border-amber-200 shadow-sm text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto font-bold text-xl">
+                !
+              </div>
+              <h2 className="text-xl font-black text-gray-900">Csak olvasási jogosultság</h2>
+              <p className="text-sm text-gray-600">
+                Adatfeltöltéshez kérjük, jelentkezzen be szerkesztői vagy adminisztrátori fiókkal.
+              </p>
+              <button
+                type="button"
+                onClick={handleGoToList}
+                className="px-5 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2F223A] text-white text-sm font-bold transition-colors cursor-pointer"
+              >
+                Vissza a terméklistához
+              </button>
+            </div>
+          )
         )}
 
         {currentView === 'new-product' && (
-          <NewProductView
-            onBack={handleGoBack}
-            onGoToList={handleGoToList}
-            allProducts={products}
-            onSave={async (p) => {
-              await handleSaveProduct(p);
-              handleGoToList();
-            }}
-          />
+          isEditor ? (
+            <NewProductView
+              onBack={handleGoBack}
+              onGoToList={handleGoToList}
+              allProducts={products}
+              onSave={async (p) => {
+                await handleSaveProduct(p);
+                handleGoToList();
+              }}
+            />
+          ) : (
+            <div className="max-w-xl mx-auto my-12 p-8 bg-white rounded-2xl border-2 border-amber-200 shadow-sm text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center mx-auto font-bold text-xl">
+                !
+              </div>
+              <h2 className="text-xl font-black text-gray-900">Csak olvasási jogosultság</h2>
+              <p className="text-sm text-gray-600">
+                Új termék rögzítéséhez kérjük, jelentkezzen be szerkesztői vagy adminisztrátori fiókkal.
+              </p>
+              <button
+                type="button"
+                onClick={handleGoToList}
+                className="px-5 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2F223A] text-white text-sm font-bold transition-colors cursor-pointer"
+              >
+                Vissza a terméklistához
+              </button>
+            </div>
+          )
         )}
 
         {currentView === 'warehouse-stats' && (
@@ -1197,6 +1235,7 @@ export default function App() {
             onMoveStatus={handleMoveKanbanItemStatus}
             onSelectProduct={(p) => navigateTo('detail', p)}
             onGoBack={handleGoBack}
+            canEdit={isEditor}
           />
         )}
 
@@ -1209,6 +1248,7 @@ export default function App() {
             onMoveOrderStatus={handleMoveOrderStatus}
             onSelectProduct={(p) => navigateTo('detail', p)}
             onGoBack={handleGoBack}
+            canEdit={isEditor}
           />
         )}
 
@@ -1230,6 +1270,7 @@ export default function App() {
         isOpen={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
         currentView={currentView}
+        canEdit={isEditor}
         onNavigate={(view) => {
           if (view === 'list') {
             handleGoToList();

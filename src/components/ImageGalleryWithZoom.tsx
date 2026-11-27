@@ -12,9 +12,12 @@ import {
   Image as ImageIcon,
   ExternalLink,
   Link2,
-  Star
+  Star,
+  Download,
+  Check
 } from 'lucide-react';
 import { normalizeImageUrl } from '../utils/imageHelper';
+import { downloadImage } from '../utils/imageDownloadHelper';
 
 interface ImageGalleryWithZoomProps {
   images: string[];
@@ -38,6 +41,9 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
   const [newImageUrl, setNewImageUrl] = useState('');
   const [showAddUrlInput, setShowAddUrlInput] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadDone, setDownloadDone] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const normalizedImages = (images || []).map(normalizeImageUrl);
@@ -47,7 +53,29 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
   useEffect(() => {
     setZoomScale(1);
     setPanPosition({ x: 0, y: 0 });
+    setDownloadDone(false);
+    setDownloadError(null);
   }, [selectedIndex, isZoomOpen]);
+
+  const handleDownloadActiveImage = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activeImage || isDownloading) return;
+    setIsDownloading(true);
+    setDownloadError(null);
+    try {
+      const idxSuffix = normalizedImages.length > 1 ? `_${selectedIndex + 1}` : '';
+      const result = await downloadImage(activeImage, `${productName || 'termek'}${idxSuffix}`);
+      if (result.ok) {
+        setDownloadDone(true);
+        setTimeout(() => setDownloadDone(false), 2000);
+      } else {
+        setDownloadError(result.errorMessage || 'A kép letöltése sikertelen.');
+        setTimeout(() => setDownloadError(null), 3500);
+      }
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const handleZoomIn = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -408,6 +436,29 @@ export const ImageGalleryWithZoom: React.FC<ImageGalleryWithZoomProps> = ({
                 <RotateCcw className="w-5 h-5" />
                 <span className="hidden sm:inline">{Math.round(zoomScale * 100)}%</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadActiveImage}
+                disabled={isDownloading}
+                className="p-2.5 bg-[#3A5D6B] hover:bg-[#79B6B8] hover:text-[#211E1B] text-white rounded-lg transition-colors flex items-center gap-1.5 font-semibold text-sm cursor-pointer disabled:opacity-60"
+                title="Megnyitott kép letöltése"
+              >
+                {downloadDone ? (
+                  <Check className="w-5 h-5 text-emerald-300" />
+                ) : (
+                  <Download className="w-5 h-5" />
+                )}
+                <span className="hidden sm:inline">
+                  {isDownloading ? 'Letöltés...' : downloadDone ? 'Letöltve' : 'Kép letöltése'}
+                </span>
+              </button>
+
+              {downloadError && (
+                <span className="text-xs bg-red-600/90 text-white font-semibold px-2.5 py-1.5 rounded-lg">
+                  {downloadError}
+                </span>
+              )}
 
               <div className="h-6 w-px bg-white/20 mx-1" />
 

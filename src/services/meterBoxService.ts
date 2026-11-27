@@ -7,7 +7,7 @@ import {
   onSnapshot,
   writeBatch
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { ProductMeterBoxRelation } from '../types/product';
 import { sanitizeDocId } from './productService';
 
@@ -231,8 +231,11 @@ export async function deleteMeterBoxRelation(
       batch.delete(docRef);
     });
     await batch.commit();
-  } catch (err) {
+  } catch (err: any) {
     console.error('Could not delete meterbox relation from Firestore:', err);
+    if (err?.code === 'permission-denied' || String(err?.message || '').includes('permission')) {
+      handleFirestoreError(err, OperationType.DELETE, `${METERBOX_COLLECTION}/${idsToDelete.join(',')}`);
+    }
   }
 
   const local = getLocalStoredMeterBoxes().filter((r) => !idsToDelete.includes(r.id));

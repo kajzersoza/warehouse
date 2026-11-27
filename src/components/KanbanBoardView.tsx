@@ -27,6 +27,7 @@ interface KanbanBoardViewProps {
   onMoveStatus: (id: string, newStatus: KanbanStatus) => Promise<void>;
   onSelectProduct?: (product: Product) => void;
   onGoBack: () => void;
+  canEdit?: boolean;
 }
 
 export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
@@ -36,7 +37,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
   onDeleteItem,
   onMoveStatus,
   onSelectProduct,
-  onGoBack
+  onGoBack,
+  canEdit = true
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -182,15 +184,22 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
             )}
           </div>
 
-          {/* Add New Item Button */}
-          <button
-            type="button"
-            onClick={handleOpenNew}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2F223A] text-white font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4 text-[#79B6B8]" />
-            <span>+ Új tétel</span>
-          </button>
+          {/* Add New Item Button or Viewer badge */}
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={handleOpenNew}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2F223A] text-white font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4 text-[#79B6B8]" />
+              <span>+ Új tétel</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs sm:text-sm shrink-0">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span>Csak olvasás mód</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -242,11 +251,11 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                     return (
                       <div
                         key={item.id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, item.id)}
-                        className={`bg-white rounded-2xl border-2 ${cfg.cardBorder} ${cfg.cardHoverBg} p-4 shadow-xs hover:shadow-md transition-all space-y-3 cursor-grab active:cursor-grabbing ${
-                          isDragged ? 'opacity-40 scale-98' : ''
-                        }`}
+                        draggable={canEdit}
+                        onDragStart={canEdit ? (e) => handleDragStart(e, item.id) : undefined}
+                        className={`bg-white rounded-2xl border-2 ${cfg.cardBorder} ${cfg.cardHoverBg} p-4 shadow-xs hover:shadow-md transition-all space-y-3 ${
+                          canEdit ? 'cursor-grab active:cursor-grabbing' : ''
+                        } ${isDragged ? 'opacity-40 scale-98' : ''}`}
                       >
                         {/* Card Top: Attached Products */}
                         <div className="space-y-1.5">
@@ -255,39 +264,41 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                               Termékek ({item.productIds.length}):
                             </span>
 
-                            {/* Card Actions: Edit & Delete */}
-                            <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                draggable={false}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleEdit(item);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#3A5D6B] hover:bg-slate-100 transition-colors cursor-pointer"
-                                title="Szerkesztés"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                draggable={false}
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                onTouchStart={(e) => e.stopPropagation()}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setItemToDelete(item);
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                title="Törlés"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            {/* Card Actions: Edit & Delete (only for editors) */}
+                            {canEdit && (
+                              <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  draggable={false}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onTouchStart={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEdit(item);
+                                  }}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-[#3A5D6B] hover:bg-slate-100 transition-colors cursor-pointer"
+                                  title="Szerkesztés"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  draggable={false}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  onTouchStart={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setItemToDelete(item);
+                                  }}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                  title="Törlés"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
 
                           {/* Product Chips */}
@@ -344,50 +355,52 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                           </span>
 
                           {/* Quick 1-click status transition buttons */}
-                          <div className="flex items-center gap-1">
-                            {col.status === 'new' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveStatus(item.id, 'in_progress')}
-                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 text-[11px] font-black transition-colors cursor-pointer"
-                                title="Áthelyezés Folyamatban oszlopba"
-                              >
-                                <span>→ Folyamatban</span>
-                              </button>
-                            )}
-
-                            {col.status === 'in_progress' && (
-                              <>
+                          {canEdit && (
+                            <div className="flex items-center gap-1">
+                              {col.status === 'new' && (
                                 <button
                                   type="button"
-                                  onClick={() => onMoveStatus(item.id, 'new')}
-                                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 text-[11px] font-black transition-colors cursor-pointer"
-                                  title="Visszahelyezés Új oszlopba"
+                                  onClick={() => onMoveStatus(item.id, 'in_progress')}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 text-[11px] font-black transition-colors cursor-pointer"
+                                  title="Áthelyezés Folyamatban oszlopba"
                                 >
-                                  <span>← Új</span>
+                                  <span>→ Folyamatban</span>
                                 </button>
+                              )}
+
+                              {col.status === 'in_progress' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => onMoveStatus(item.id, 'new')}
+                                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 text-[11px] font-black transition-colors cursor-pointer"
+                                    title="Visszahelyezés Új oszlopba"
+                                  >
+                                    <span>← Új</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onMoveStatus(item.id, 'completed')}
+                                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 text-[11px] font-black transition-colors cursor-pointer"
+                                    title="Áthelyezés Befejezve oszlopba"
+                                  >
+                                    <span>→ Befejezve</span>
+                                  </button>
+                                </>
+                              )}
+
+                              {col.status === 'completed' && (
                                 <button
                                   type="button"
-                                  onClick={() => onMoveStatus(item.id, 'completed')}
-                                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 text-[11px] font-black transition-colors cursor-pointer"
-                                  title="Áthelyezés Befejezve oszlopba"
+                                  onClick={() => onMoveStatus(item.id, 'in_progress')}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 text-[11px] font-black transition-colors cursor-pointer"
+                                  title="Visszahelyezés Folyamatban oszlopba"
                                 >
-                                  <span>→ Befejezve</span>
+                                  <span>← Folyamatban</span>
                                 </button>
-                              </>
-                            )}
-
-                            {col.status === 'completed' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveStatus(item.id, 'in_progress')}
-                                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 border border-blue-200 text-[11px] font-black transition-colors cursor-pointer"
-                                title="Visszahelyezés Folyamatban oszlopba"
-                              >
-                                <span>← Folyamatban</span>
-                              </button>
-                            )}
-                          </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

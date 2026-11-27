@@ -15,10 +15,12 @@ import {
   Check,
   Tag,
   UploadCloud,
-  Link2
+  Link2,
+  Download
 } from 'lucide-react';
 import { ProductNote } from '../types/product';
 import { normalizeImageUrl } from '../utils/imageHelper';
+import { downloadImage } from '../utils/imageDownloadHelper';
 
 interface ProductNotesSectionProps {
   productId: string;
@@ -105,6 +107,28 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
 
   // Lightbox zoom preview modal state
   const [activePreviewImage, setActivePreviewImage] = useState<string | null>(null);
+  const [isDownloadingImage, setIsDownloadingImage] = useState(false);
+  const [downloadDone, setDownloadDone] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const handleDownloadPreviewImage = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!activePreviewImage || isDownloadingImage) return;
+    setIsDownloadingImage(true);
+    setDownloadError(null);
+    try {
+      const result = await downloadImage(activePreviewImage, `${productId}_notesz_kep`);
+      if (result.ok) {
+        setDownloadDone(true);
+        setTimeout(() => setDownloadDone(false), 2000);
+      } else {
+        setDownloadError(result.errorMessage || 'A kép letöltése sikertelen.');
+        setTimeout(() => setDownloadError(null), 3500);
+      }
+    } finally {
+      setIsDownloadingImage(false);
+    }
+  };
 
   // File input ref for photo upload
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -284,8 +308,13 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
                     Notesz
                   </h3>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-[#FA4646] shadow-2xs">
-                    {notes.length} {notes.length === 1 ? 'bejegyzés' : 'bejegyzés'}
+                    {notes.length} bejegyzés
                   </span>
+                  {!canEdit && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-white/20 text-white border border-white/30">
+                      Bejegyzés hozzáadása engedélyezett
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs sm:text-sm text-red-50 font-medium">
                   Műszaki feljegyzések, pontozott rajzok, külön fényképek és dokumentumok
@@ -293,30 +322,29 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
               </div>
             </div>
 
-            {canEdit && (
-              <div className="flex items-center gap-2">
-                {onNavigateToDataImport && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToDataImport('notes')}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer border border-white/30"
-                    title="Notesz CSV feltöltése az Adatfeltöltés központban"
-                  >
-                    <UploadCloud className="w-4 h-4 text-red-100" />
-                    <span className="hidden sm:inline">CSV Feltöltés</span>
-                  </button>
-                )}
-
+            <div className="flex items-center gap-2">
+              {canEdit && onNavigateToDataImport && (
                 <button
                   type="button"
-                  onClick={openAddModal}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#FA4646] hover:bg-red-50 text-xs sm:text-sm font-extrabold transition-all duration-150 cursor-pointer shadow-xs hover:shadow"
+                  onClick={() => onNavigateToDataImport('notes')}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer border border-white/30"
+                  title="Notesz CSV feltöltése az Adatfeltöltés központban"
                 >
-                  <Plus className="w-4 h-4 text-[#FA4646]" />
-                  <span>+ Új bejegyzés</span>
+                  <UploadCloud className="w-4 h-4 text-red-100" />
+                  <span className="hidden sm:inline">CSV Feltöltés</span>
                 </button>
-              </div>
-            )}
+              )}
+
+              {/* + Új bejegyzés MINDIG elérhető, bejelentkezés nélkül is! */}
+              <button
+                type="button"
+                onClick={openAddModal}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-[#FA4646] hover:bg-red-50 text-xs sm:text-sm font-extrabold transition-all duration-150 cursor-pointer shadow-xs hover:shadow active:scale-95"
+              >
+                <Plus className="w-4 h-4 text-[#FA4646]" />
+                <span>+ Új bejegyzés</span>
+              </button>
+            </div>
           </div>
 
           {/* Notesz tartalma: Bejegyzések listája */}
@@ -820,13 +848,33 @@ export const ProductNotesSection: React.FC<ProductNotesSectionProps> = ({
             className="relative max-w-4xl max-h-[90vh] bg-white rounded-2xl overflow-hidden shadow-2xl p-2 cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setActivePreviewImage(null)}
-              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+              {downloadError && (
+                <span className="px-3 h-9 rounded-full bg-red-600 text-white font-bold text-xs flex items-center shadow-md">
+                  {downloadError}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleDownloadPreviewImage}
+                disabled={isDownloadingImage}
+                className="px-3 h-9 rounded-full bg-[#3A5D6B] hover:bg-[#2a4550] text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-colors cursor-pointer disabled:opacity-60"
+                title="Kép letöltése"
+              >
+                {downloadDone ? <Check className="w-4 h-4 text-emerald-300" /> : <Download className="w-4 h-4" />}
+                <span>
+                  {isDownloadingImage ? 'Letöltés...' : downloadDone ? 'Letöltve' : 'Kép letöltése'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivePreviewImage(null)}
+                className="w-9 h-9 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Bezárás"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
             <img
               src={activePreviewImage}
               alt="Notesz fénykép nagyítás"

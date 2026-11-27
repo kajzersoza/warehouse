@@ -28,6 +28,7 @@ interface OrderBoardViewProps {
   onMoveOrderStatus: (id: string, newStatus: OrderStatus) => Promise<void>;
   onSelectProduct?: (product: Product) => void;
   onGoBack: () => void;
+  canEdit?: boolean;
 }
 
 export const OrderBoardView: React.FC<OrderBoardViewProps> = ({
@@ -37,7 +38,8 @@ export const OrderBoardView: React.FC<OrderBoardViewProps> = ({
   onDeleteOrder,
   onMoveOrderStatus,
   onSelectProduct,
-  onGoBack
+  onGoBack,
+  canEdit = true
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -220,14 +222,21 @@ export const OrderBoardView: React.FC<OrderBoardViewProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenNew}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-black text-xs sm:text-sm transition-all cursor-pointer shadow-md shadow-blue-900/20 active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4 text-blue-200" />
-            <span>+ Új Megrendelés</span>
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={handleOpenNew}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-black text-xs sm:text-sm transition-all cursor-pointer shadow-md shadow-blue-900/20 active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4 text-blue-200" />
+              <span>+ Új Megrendelés</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs sm:text-sm shrink-0">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span>Csak olvasás mód</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -318,9 +327,11 @@ export const OrderBoardView: React.FC<OrderBoardViewProps> = ({
                     return (
                       <div
                         key={order.id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, order.id)}
-                        className={`bg-white rounded-2xl p-4 border-2 ${cfg.cardBorder} ${cfg.cardHoverBorder} shadow-2xs hover:shadow-md transition-all cursor-grab active:cursor-grabbing space-y-3 group`}
+                        draggable={canEdit}
+                        onDragStart={canEdit ? (e) => handleDragStart(e, order.id) : undefined}
+                        className={`bg-white rounded-2xl p-4 border-2 ${cfg.cardBorder} ${cfg.cardHoverBorder} shadow-2xs hover:shadow-md transition-all ${
+                          canEdit ? 'cursor-grab active:cursor-grabbing' : ''
+                        } space-y-3 group`}
                       >
                         {/* Card Top: Product Info & Quick Link */}
                         <div className="flex items-start justify-between gap-2.5">
@@ -411,77 +422,79 @@ export const OrderBoardView: React.FC<OrderBoardViewProps> = ({
                           )}
                         </div>
 
-                        {/* Card Bottom: Status Transition Buttons & Edit/Delete */}
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1 flex-wrap">
-                          <div className="flex items-center gap-1">
-                            {/* Move Backward button */}
-                            {col.status === 'ordered' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveOrderStatus(order.id, 'recorded')}
-                                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
-                                title="Visszahelyezés: Rögzítve (Piros)"
-                              >
-                                <ArrowLeft className="w-3 h-3" />
-                                <span>Vissza</span>
-                              </button>
-                            )}
-                            {col.status === 'arrived' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveOrderStatus(order.id, 'ordered')}
-                                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
-                                title="Visszahelyezés: Megrendelve (Kék)"
-                              >
-                                <ArrowLeft className="w-3 h-3" />
-                                <span>Megrendelve</span>
-                              </button>
-                            )}
+                        {/* Card Bottom: Status Transition Buttons & Edit/Delete (only for editors) */}
+                        {canEdit && (
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1 flex-wrap">
+                            <div className="flex items-center gap-1">
+                              {/* Move Backward button */}
+                              {col.status === 'ordered' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMoveOrderStatus(order.id, 'recorded')}
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                                  title="Visszahelyezés: Rögzítve (Piros)"
+                                >
+                                  <ArrowLeft className="w-3 h-3" />
+                                  <span>Vissza</span>
+                                </button>
+                              )}
+                              {col.status === 'arrived' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMoveOrderStatus(order.id, 'ordered')}
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1"
+                                  title="Visszahelyezés: Megrendelve (Kék)"
+                                >
+                                  <ArrowLeft className="w-3 h-3" />
+                                  <span>Megrendelve</span>
+                                </button>
+                              )}
 
-                            {/* Move Forward button (One click with auto timestamp!) */}
-                            {col.status === 'recorded' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveOrderStatus(order.id, 'ordered')}
-                                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
-                                title="Áthelyezés Megrendelve állapotba (Dátum automatikusan rögzül: Most)"
-                              >
-                                <span>Megrendelve</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
-                            )}
-                            {col.status === 'ordered' && (
-                              <button
-                                type="button"
-                                onClick={() => onMoveOrderStatus(order.id, 'arrived')}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
-                                title="Áthelyezés Megérkezett állapotba (Dátum automatikusan rögzül: Most)"
-                              >
-                                <span>Megérkezett</span>
-                                <CheckCircle2 className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
+                              {/* Move Forward button (One click with auto timestamp!) */}
+                              {col.status === 'recorded' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMoveOrderStatus(order.id, 'ordered')}
+                                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
+                                  title="Áthelyezés Megrendelve állapotba (Dátum automatikusan rögzül: Most)"
+                                >
+                                  <span>Megrendelve</span>
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
+                              )}
+                              {col.status === 'ordered' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onMoveOrderStatus(order.id, 'arrived')}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors cursor-pointer flex items-center gap-1 shadow-2xs"
+                                  title="Áthelyezés Megérkezett állapotba (Dátum automatikusan rögzül: Most)"
+                                >
+                                  <span>Megérkezett</span>
+                                  <CheckCircle2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
 
-                          <div className="flex items-center gap-1 ml-auto">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(order)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-blue-900 hover:bg-slate-100 transition-colors cursor-pointer"
-                              title="Szerkesztés"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setItemToDelete(order)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                              title="Törlés"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center gap-1 ml-auto">
+                              <button
+                                type="button"
+                                onClick={() => handleEdit(order)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-blue-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                title="Szerkesztés"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setItemToDelete(order)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                title="Törlés"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })

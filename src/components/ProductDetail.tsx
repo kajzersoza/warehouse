@@ -38,7 +38,8 @@ import {
   Info,
   Pin,
   Sparkles,
-  ShoppingCart
+  ShoppingCart,
+  FileDown
 } from 'lucide-react';
 import { Product, ProductComponentRelation, ProductMeterBoxRelation, ProductConnectorTerminalRelation, ProductMatingPairRelation, ProductSimilarRelation, ProductTerminalFejRelation, ProductTerminalFejDisconnection, ProductNote, WarehouseTransaction } from '../types/product';
 import { ImageGalleryWithZoom } from './ImageGalleryWithZoom';
@@ -85,6 +86,7 @@ import { ProductOrder, ORDER_STATUS_CONFIG } from '../types/order';
 import { getProductOrderStatus } from '../services/orderService';
 import { OrderStockIndicator } from './OrderStockIndicator';
 import { deleteWarehouseTransaction } from '../services/warehouseService';
+import { exportProductSheetToPdf } from '../utils/pdfExportHelper';
 
 interface ProductDetailProps {
   product: Product;
@@ -199,6 +201,7 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
   const [isAddMaintenanceModalOpen, setIsAddMaintenanceModalOpen] = useState(false);
   const [txToDelete, setTxToDelete] = useState<WarehouseTransaction | null>(null);
   const [isDeletingTx, setIsDeletingTx] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const handleConfirmDeleteTx = async () => {
     if (!txToDelete) return;
@@ -1265,6 +1268,79 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
     return list;
   }, [productWarehouseTransactions, product.location, productTotalStock]);
 
+  const handleExportPdf = useCallback(async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const kanbanInfo = getProductKanbanStatus(product.productId, kanbanItems || []);
+      const orderInfo = getProductOrderStatus(product.productId, orders || []);
+
+      await exportProductSheetToPdf({
+        product: formData.productId ? formData : product,
+        totalStock: productTotalStock,
+        activeWarehousePositions,
+        kanbanItem: kanbanInfo.inKanban ? kanbanInfo.item || null : null,
+        orderItem: orderInfo.hasOrder ? orderInfo.order || null : null,
+        components: resolvedComponents.map((c) => ({
+          ...c,
+          stock: getProductStock(c.product, c.id),
+          positions: getProductPositions(c.product, c.id)
+        })),
+        meterBoxes: resolvedMeterBoxes.map((m) => ({
+          ...m,
+          stock: getProductStock(m.product, m.id),
+          positions: getProductPositions(m.product, m.id)
+        })),
+        connectorTerminals: resolvedConnectorTerminals.map((ct) => ({
+          ...ct,
+          stock: getProductStock(ct.product, ct.id),
+          positions: getProductPositions(ct.product, ct.id)
+        })),
+        matingPairs: resolvedMatingPairs.map((mp) => ({
+          ...mp,
+          stock: getProductStock(mp.product, mp.id),
+          positions: getProductPositions(mp.product, mp.id)
+        })),
+        terminalFejek: resolvedTerminalFejek.map((tf) => ({
+          ...tf,
+          stock: getProductStock(tf.relatedProduct, tf.relatedProductId)
+        })),
+        similars: resolvedSimilarProducts.map((sp) => ({
+          ...sp,
+          stock: getProductStock(sp.product, sp.id),
+          positions: getProductPositions(sp.product, sp.id)
+        })),
+        notes: thisProductNotes,
+        maintenances: thisProductMaintenances,
+        transactions: productWarehouseTransactions
+      });
+    } catch (err) {
+      console.error('Failed to export product PDF:', err);
+      setErrorMessage('Nem sikerült elkészíteni a termék PDF adatlapját.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }, [
+    isExportingPdf,
+    product,
+    formData,
+    productTotalStock,
+    activeWarehousePositions,
+    kanbanItems,
+    orders,
+    resolvedComponents,
+    resolvedMeterBoxes,
+    resolvedConnectorTerminals,
+    resolvedMatingPairs,
+    resolvedTerminalFejek,
+    resolvedSimilarProducts,
+    thisProductNotes,
+    thisProductMaintenances,
+    productWarehouseTransactions,
+    getProductStock,
+    getProductPositions
+  ]);
+
   // Gyűjtsük ki a meglévő termékekből az eddigi értékeket mezőnként (kategória, gyártó, adagolás, stb.)
   const existingOptionsByField = useMemo(() => {
     const map: Record<string, string[]> = {};
@@ -1821,7 +1897,7 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
-          {onNavigateToWarehouseMovement && (
+          {canEdit && onNavigateToWarehouseMovement && (
             <button
               type="button"
               onClick={() =>
@@ -1952,6 +2028,18 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
               <span className="hidden sm:inline">{isPinned ? 'Kitűzve' : 'Kitűzés'}</span>
             </button>
           )}
+
+          {/* PDF Adatlap Mentése */}
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={isExportingPdf}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#3A5D6B] hover:bg-[#2a4550] text-white text-xs sm:text-sm font-black transition-all cursor-pointer shadow-2xs disabled:opacity-60"
+            title="Megnyitott termék adatlap és minden kapcsolat mentése PDF fájlba"
+          >
+            <FileDown className="w-4 h-4 text-[#79B6B8]" />
+            <span>{isExportingPdf ? 'PDF készítése...' : 'PDF Mentés'}</span>
+          </button>
 
           {saveSuccess && (
             <span className="flex items-center gap-1.5 text-emerald-700 font-semibold text-base bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
@@ -2291,9 +2379,20 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
               </div>
             )
           ) : (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs sm:text-sm">
-              <Eye className="w-4 h-4 text-amber-700" />
-              <span>Megtekintő Mód</span>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs sm:text-sm">
+                <Eye className="w-4 h-4 text-amber-700" />
+                <span>Megtekintő Mód (Csak olvasás)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddNoteModal(true)}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#FA4646] hover:bg-[#E03535] text-white text-xs sm:text-sm font-extrabold transition-all cursor-pointer shadow-xs active:scale-95"
+                title="Új notesz bejegyzés hozzáadása ehhez a termékhez"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>+ Notesz hozzáadása</span>
+              </button>
             </div>
           )}
 

@@ -58,6 +58,7 @@ interface NavigationDrawerProps {
   currentUserProfile?: UserProfile | null;
   onLogin: () => void;
   onLogout: () => void;
+  canEdit?: boolean;
 }
 
 export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
@@ -82,7 +83,8 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   currentUser,
   currentUserProfile,
   onLogin,
-  onLogout
+  onLogout,
+  canEdit = true
 }) => {
   const [isLogoModalOpen, setIsLogoModalOpen] = useState(false);
 
@@ -322,48 +324,27 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               <ChevronRight className="w-5 h-5 opacity-70" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleNav('new-product')}
-              className={`w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-lg transition-colors cursor-pointer ${
-                currentView === 'new-product'
-                  ? 'bg-[#3A5D6B] text-white shadow-xs'
-                  : 'hover:bg-[#DBD8D5]/40 text-[#211E1B]'
-              }`}
-            >
-              <div className="flex items-center gap-3.5">
-                <PlusCircle className="w-6 h-6" />
-                <span>Új Termék Rögzítése</span>
-              </div>
-              <ChevronRight className="w-5 h-5 opacity-70" />
-            </button>
-
-            {/* Adatfeltöltés Szekció (Termék CSV & Beépülő alkatrész CSV) */}
-            <div className="rounded-xl border border-[#DBD8D5] bg-[#F8F9FA] overflow-hidden">
+            {canEdit && (
               <button
                 type="button"
-                onClick={() => {
-                  if (onNavigateToDataImport) {
-                    onNavigateToDataImport('products');
-                  } else {
-                    handleNav('csv-import');
-                  }
-                }}
-                className={`w-full flex items-center justify-between p-3.5 font-bold text-lg transition-colors cursor-pointer ${
-                  currentView === 'csv-import' || currentView === 'data-import'
+                onClick={() => handleNav('new-product')}
+                className={`w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-lg transition-colors cursor-pointer ${
+                  currentView === 'new-product'
                     ? 'bg-[#3A5D6B] text-white shadow-xs'
-                    : 'hover:bg-[#DBD8D5]/50 text-[#211E1B]'
+                    : 'hover:bg-[#DBD8D5]/40 text-[#211E1B]'
                 }`}
               >
                 <div className="flex items-center gap-3.5">
-                  <UploadCloud className="w-6 h-6 text-[#79B6B8]" />
-                  <span>Adatfeltöltés</span>
+                  <PlusCircle className="w-6 h-6" />
+                  <span>Új Termék Rögzítése</span>
                 </div>
                 <ChevronRight className="w-5 h-5 opacity-70" />
               </button>
+            )}
 
-              {/* Sub-items for direct navigation to specific CSV import tab */}
-              <div className="px-2.5 pb-2 pt-1 space-y-1 bg-white/60 border-t border-[#DBD8D5]/60">
+            {/* Adatfeltöltés Szekció (Termék CSV & Beépülő alkatrész CSV) - csak szerkesztőknek */}
+            {canEdit && (
+              <div className="rounded-xl border border-[#DBD8D5] bg-[#F8F9FA] overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -373,176 +354,161 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                       handleNav('csv-import');
                     }
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-[#3A5D6B] hover:bg-[#79B6B8]/15 transition-colors cursor-pointer text-left"
+                  className={`w-full flex items-center justify-between p-3.5 font-bold text-lg transition-colors cursor-pointer ${
+                    currentView === 'csv-import' || currentView === 'data-import'
+                      ? 'bg-[#3A5D6B] text-white shadow-xs'
+                      : 'hover:bg-[#DBD8D5]/50 text-[#211E1B]'
+                  }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <Package className="w-4 h-4 text-[#3A5D6B]" />
-                    <span>Termék CSV</span>
+                  <div className="flex items-center gap-3.5">
+                    <UploadCloud className="w-6 h-6 text-[#79B6B8]" />
+                    <span>Adatfeltöltés</span>
                   </div>
-                  <span className="text-[11px] font-semibold text-gray-500">Készlet</span>
+                  <ChevronRight className="w-5 h-5 opacity-70" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('components');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-emerald-900 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Puzzle className="w-4 h-4 text-emerald-700" />
-                    <span>Beépülő alkatrész CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
-                    Alkatrészek
-                  </span>
-                </button>
+                {/* Sub-items for direct navigation to specific CSV import tab */}
+                <div className="px-2.5 pb-2 pt-1 space-y-1 bg-white/60 border-t border-[#DBD8D5]/60">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('products');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-[#3A5D6B] hover:bg-[#79B6B8]/15 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Package className="w-4 h-4 text-[#3A5D6B]" />
+                      <span>Termék CSV</span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-gray-500">Készlet</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('meterboxes');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-orange-950 hover:bg-orange-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Gauge className="w-4 h-4 text-orange-600" />
-                    <span>Termék&lt;-&gt;Mérődoboz CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-orange-800 bg-orange-100 border border-orange-300 px-1.5 py-0.2 rounded-full">
-                    Mérődoboz
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('components');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-emerald-900 hover:bg-emerald-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Puzzle className="w-4 h-4 text-emerald-700" />
+                      <span>Beépülő alkatrész CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
+                      Alkatrészek
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('connector-terminals');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-orange-950 hover:bg-orange-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Plug className="w-4 h-4 text-orange-600" />
-                    <span>Konnektor&lt;-&gt;Saru CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-orange-800 bg-orange-100 border border-orange-300 px-1.5 py-0.2 rounded-full">
-                    Konnektor-Saru
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('meterboxes');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-orange-950 hover:bg-orange-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Gauge className="w-4 h-4 text-orange-600" />
+                      <span>Termék&lt;-&gt;Mérődoboz CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-orange-800 bg-orange-100 border border-orange-300 px-1.5 py-0.2 rounded-full">
+                      Mérődoboz
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('mating-pairs');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-yellow-950 hover:bg-yellow-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <GitCompare className="w-4 h-4 text-yellow-700" />
-                    <span>Ellenpárok CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-yellow-900 bg-yellow-100 border border-yellow-300 px-1.5 py-0.2 rounded-full">
-                    Ellenpárok
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('connector-terminals');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-sky-950 hover:bg-sky-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Plug className="w-4 h-4 text-sky-600" />
+                      <span>Konnektor-Saru CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-sky-800 bg-sky-100 border border-sky-300 px-1.5 py-0.2 rounded-full">
+                      Konnektorok
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('notes');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-red-950 hover:bg-red-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#FA4646]" />
-                    <span>Notesz CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-white bg-[#FA4646] px-1.5 py-0.2 rounded-full">
-                    Notesz
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('mating-pairs');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-indigo-950 hover:bg-indigo-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <GitCompare className="w-4 h-4 text-indigo-600" />
+                      <span>Konnektor Ellenpár CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-indigo-800 bg-indigo-100 border border-indigo-300 px-1.5 py-0.2 rounded-full">
+                      Ellenpárok
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('warehouse-positions');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-blue-950 hover:bg-blue-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Box className="w-4 h-4 text-blue-600" />
-                    <span>Raktár Pozíciók CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-blue-800 bg-blue-100 border border-blue-300 px-1.5 py-0.2 rounded-full">
-                    Pozíciók
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('notes');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-red-950 hover:bg-red-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-[#FA4646]" />
+                      <span>Notesz CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-red-800 bg-red-100 border border-red-300 px-1.5 py-0.2 rounded-full">
+                      Rajzok & Jegyzetek
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('warehouse-transactions');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-sky-950 hover:bg-sky-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-sky-600" />
-                    <span>Készlet Tranzakciók CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-sky-800 bg-sky-100 border border-sky-300 px-1.5 py-0.2 rounded-full">
-                    +/- Készlet
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onNavigateToDataImport) {
-                      onNavigateToDataImport('maintenances');
-                    } else {
-                      handleNav('csv-import');
-                    }
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-amber-950 hover:bg-amber-50 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <Wrench className="w-4 h-4 text-[#7B4B29]" />
-                    <span>Karbantartás CSV</span>
-                  </div>
-                  <span className="text-[11px] font-extrabold text-amber-950 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
-                    Karbantartás
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onNavigateToDataImport) {
+                        onNavigateToDataImport('maintenances');
+                      } else {
+                        handleNav('csv-import');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-bold text-amber-950 hover:bg-amber-50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Wrench className="w-4 h-4 text-[#7B4B29]" />
+                      <span>Karbantartás CSV</span>
+                    </div>
+                    <span className="text-[11px] font-extrabold text-amber-950 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
+                      Karbantartás
+                    </span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="button"
@@ -651,120 +617,128 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               Beállítások & Adatbázis
             </span>
 
-            {/* Sarumagasság Táblázat Frissítése */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenCrimpSettings) {
-                  onOpenCrimpSettings();
+            {/* Sarumagasság Táblázat Frissítése (csak szerkesztőknek) */}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenCrimpSettings) {
+                    onOpenCrimpSettings();
+                    onClose();
+                  }
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-orange-50 text-stone-900 border border-orange-200 bg-orange-50/50 transition-colors cursor-pointer"
+                title="Sarumagasság táblázat adatainak és a saru-saruzófej kapcsolatoknak a frissítése"
+              >
+                <div className="flex items-center gap-3">
+                  <FileSpreadsheet className="w-5 h-5 text-orange-700 shrink-0" />
+                  <div className="text-left">
+                    <span className="block leading-tight text-sm font-bold text-stone-900">
+                      Sarumagasság Táblázat
+                    </span>
+                    <span className="text-xs font-normal text-stone-600">
+                      Adatok & kapcsolatok frissítése
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[11px] font-extrabold bg-orange-200 text-orange-950 px-2.5 py-1 rounded-full shadow-2xs">
+                  Frissítés
+                </span>
+              </button>
+            )}
+
+            {/* Raktári CSV Feltöltés & Bővítés (csak szerkesztőknek) */}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenWarehouseImport) {
+                    onOpenWarehouseImport();
+                  } else if (onNavigateToDataImport) {
+                    onNavigateToDataImport('warehouse-transactions');
+                  } else {
+                    handleNav('csv-import');
+                  }
                   onClose();
-                }
-              }}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-orange-50 text-stone-900 border border-orange-200 bg-orange-50/50 transition-colors cursor-pointer"
-              title="Sarumagasság táblázat adatainak és a saru-saruzófej kapcsolatoknak a frissítése"
-            >
-              <div className="flex items-center gap-3">
-                <FileSpreadsheet className="w-5 h-5 text-orange-700 shrink-0" />
-                <div className="text-left">
-                  <span className="block leading-tight text-sm font-bold text-stone-900">
-                    Sarumagasság Táblázat
-                  </span>
-                  <span className="text-xs font-normal text-stone-600">
-                    Adatok & kapcsolatok frissítése
-                  </span>
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-blue-50 text-blue-950 border border-blue-200 bg-blue-50/50 transition-colors cursor-pointer"
+                title="Raktár pozíciók bővítése és készletmozgások feltöltése CSV fájlból"
+              >
+                <div className="flex items-center gap-3">
+                  <UploadCloud className="w-5 h-5 text-blue-700 shrink-0" />
+                  <div className="text-left">
+                    <span className="block leading-tight text-sm font-bold text-blue-950">
+                      Raktár & Készlet CSV Feltöltés
+                    </span>
+                    <span className="text-xs font-normal text-blue-700">
+                      Pozíciók bővítése & Tranzakciók
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <span className="text-[11px] font-extrabold bg-orange-200 text-orange-950 px-2.5 py-1 rounded-full shadow-2xs">
-                Frissítés
-              </span>
-            </button>
+                <span className="text-[11px] font-extrabold bg-blue-200 text-blue-950 px-2.5 py-1 rounded-full shadow-2xs">
+                  CSV
+                </span>
+              </button>
+            )}
 
-            {/* Raktári CSV Feltöltés & Bővítés */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenWarehouseImport) {
-                  onOpenWarehouseImport();
-                } else if (onNavigateToDataImport) {
-                  onNavigateToDataImport('warehouse-transactions');
-                } else {
-                  handleNav('csv-import');
-                }
-                onClose();
-              }}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-blue-50 text-blue-950 border border-blue-200 bg-blue-50/50 transition-colors cursor-pointer"
-              title="Raktár pozíciók bővítése és készletmozgások feltöltése CSV fájlból"
-            >
-              <div className="flex items-center gap-3">
-                <UploadCloud className="w-5 h-5 text-blue-700 shrink-0" />
-                <div className="text-left">
-                  <span className="block leading-tight text-sm font-bold text-blue-950">
-                    Raktár & Készlet CSV Feltöltés
-                  </span>
-                  <span className="text-xs font-normal text-blue-700">
-                    Pozíciók bővítése & Tranzakciók
-                  </span>
+            {/* Teljes Raktárkészlet Nullázása (0 db) - csak szerkesztőknek */}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onResetWarehouseStockToZero) {
+                    onResetWarehouseStockToZero();
+                  }
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-rose-50 text-rose-950 border border-rose-200 bg-rose-50/50 transition-colors cursor-pointer group"
+                title="A teljes raktárkészlet beállítása 0 db-ra (minden termék készlete 0 lesz, a raktári pozíciók megmaradnak)"
+              >
+                <div className="flex items-center gap-3">
+                  <RotateCcw className="w-5 h-5 text-rose-600 shrink-0 group-hover:-rotate-90 transition-transform duration-200" />
+                  <div className="text-left">
+                    <span className="block leading-tight text-sm font-bold text-rose-950">
+                      Raktárkészlet Nullázása
+                    </span>
+                    <span className="text-xs font-normal text-rose-700">
+                      Teljes készlet beállítása 0 db-ra
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <span className="text-[11px] font-extrabold bg-blue-200 text-blue-950 px-2.5 py-1 rounded-full shadow-2xs">
-                CSV
-              </span>
-            </button>
+                <span className="text-[11px] font-black bg-rose-200 text-rose-950 px-2.5 py-1 rounded-full shadow-2xs">
+                  0 db
+                </span>
+              </button>
+            )}
 
-            {/* Teljes Raktárkészlet Nullázása (0 db) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onResetWarehouseStockToZero) {
-                  onResetWarehouseStockToZero();
-                }
-              }}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-rose-50 text-rose-950 border border-rose-200 bg-rose-50/50 transition-colors cursor-pointer group"
-              title="A teljes raktárkészlet beállítása 0 db-ra (minden termék készlete 0 lesz, a raktári pozíciók megmaradnak)"
-            >
-              <div className="flex items-center gap-3">
-                <RotateCcw className="w-5 h-5 text-rose-600 shrink-0 group-hover:-rotate-90 transition-transform duration-200" />
-                <div className="text-left">
-                  <span className="block leading-tight text-sm font-bold text-rose-950">
-                    Raktárkészlet Nullázása
-                  </span>
-                  <span className="text-xs font-normal text-rose-700">
-                    Teljes készlet beállítása 0 db-ra
-                  </span>
+            {/* Karbantartási Adatok Törlése (Összes) - csak szerkesztőknek */}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenDeleteAllMaintenances) {
+                    onOpenDeleteAllMaintenances();
+                    onClose();
+                  }
+                }}
+                className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-amber-50 text-[#5C381E] border border-amber-300 bg-amber-50/60 transition-colors cursor-pointer group"
+                title="Az összes termék karbantartási adatának törlése a rendszerből"
+              >
+                <div className="flex items-center gap-3">
+                  <Trash2 className="w-5 h-5 text-[#7B4B29] shrink-0 group-hover:scale-110 group-hover:text-rose-700 transition-all" />
+                  <div className="text-left">
+                    <span className="block leading-tight text-sm font-bold text-[#5C381E]">
+                      Karbantartások Törlése
+                    </span>
+                    <span className="text-xs font-normal text-amber-800">
+                      Összes karbantartási adat törlése (egyben)
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <span className="text-[11px] font-black bg-rose-200 text-rose-950 px-2.5 py-1 rounded-full shadow-2xs">
-                0 db
-              </span>
-            </button>
-
-            {/* Karbantartási Adatok Törlése (Összes) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenDeleteAllMaintenances) {
-                  onOpenDeleteAllMaintenances();
-                  onClose();
-                }
-              }}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl font-bold text-base hover:bg-amber-50 text-[#5C381E] border border-amber-300 bg-amber-50/60 transition-colors cursor-pointer group"
-              title="Az összes termék karbantartási adatának törlése a rendszerből"
-            >
-              <div className="flex items-center gap-3">
-                <Trash2 className="w-5 h-5 text-[#7B4B29] shrink-0 group-hover:scale-110 group-hover:text-rose-700 transition-all" />
-                <div className="text-left">
-                  <span className="block leading-tight text-sm font-bold text-[#5C381E]">
-                    Karbantartások Törlése
-                  </span>
-                  <span className="text-xs font-normal text-amber-800">
-                    Összes karbantartási adat törlése (egyben)
-                  </span>
-                </div>
-              </div>
-              <span className="text-[11px] font-black bg-amber-200 text-amber-950 px-2.5 py-1 rounded-full shadow-2xs">
-                {totalMaintenancesCount !== undefined ? `${totalMaintenancesCount} db` : 'Összes'}
-              </span>
-            </button>
+                <span className="text-[11px] font-black bg-amber-200 text-amber-950 px-2.5 py-1 rounded-full shadow-2xs">
+                  {totalMaintenancesCount !== undefined ? `${totalMaintenancesCount} db` : 'Összes'}
+                </span>
+              </button>
+            )}
 
             {/* Sync button */}
             <button
